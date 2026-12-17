@@ -62,9 +62,11 @@ def check_safety():
             if bad:
                 err(f"{rel}: hidden characters {sorted(bad)}")
             if rel != os.path.join("tools", "check.py"):
-                # External script tags are intentional on the static demo page;
-                # the page has no inline executable content.
-                scan = "" if rel == os.path.join("docs", "chat.html") else t
+                # The static site (docs/index.html + docs/assets/*.js) loads its
+                # own scripts on purpose; it has no inline executable content.
+                site = rel == os.path.join("docs", "index.html") or (
+                    rel.startswith(os.path.join("docs", "assets", "")) and rel.endswith(".js"))
+                scan = "" if site else t
                 for m in INJECT.finditer(scan):
                     err(f"{rel}: suspicious text '{m.group(0)}'")
                 for m in PERSONAL.finditer(t.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))):

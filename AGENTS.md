@@ -21,5 +21,5 @@
 - Law texts come only from official sources (qavanin.ir, rc.majlis.ir, the judiciary's official sites). Do not import AI summaries or news articles as law text.
 - Persian text: use ZWNJ (نیم‌فاصله), Persian ی and ک, and Persian punctuation.
 - Versions must match in `.claude-plugin/plugin.json`, `plugin.json` and `mcp/server.py`.
-- When something is added, update the README «🆕 تازه‌ها» section, `docs/index.md` and `CHANGELOG.md`.
+- When something is added, update the README «🆕 تازه‌ها» section, `CHANGELOG.md`, and (if users see it) the site at `docs/index.html` (single-page app: chat, court-fee calculator, editor, downloads; scripts in `docs/assets/`).
 - License: CC BY 4.0, attribution «yoyodolo — https://github.com/yoyodolo855/iran-legal-toolkit».

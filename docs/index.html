@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>جعبه‌ابزار حقوقی ایران</title>
+<meta name="description" content="گفت‌وگو با پلاگین حقوقی ایران روی مدل‌های مختلف، محاسبهٔ هزینهٔ دادرسی ۱۴۰۵، ویرایشگر متن و فایل ورد فارسی، و دانلود پلاگین برای هر هوش مصنوعی.">
+<link rel="canonical" href="https://yoyodolo855.github.io/iran-legal-toolkit/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:title" content="جعبه‌ابزار حقوقی ایران">
+<meta property="og:description" content="گفت‌وگو با متن قانون، محاسبهٔ هزینهٔ دادرسی ۱۴۰۵، ویرایشگر ورد فارسی و دانلود پلاگین.">
+<meta property="og:url" content="https://yoyodolo855.github.io/iran-legal-toolkit/">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e5aa8'/%3E%3Cpath d='M16 7v18M9 11h14M11 11l-3 7h6zM21 11l-3 7h6zM12 25h8' stroke='white' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<a class="skip" href="#main">رفتن به محتوا</a>
+
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="./" aria-label="جعبه‌ابزار حقوقی ایران">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M16 7v18M9 11h14M11 11l-3 7h6zM21 11l-3 7h6zM12 25h8"/></svg>
+      <span>جعبه‌ابزار حقوقی ایران</span>
+    </a>
+    <nav class="seg" role="tablist" aria-label="ابزارها">
+      <button role="tab" id="t-chat" aria-controls="p-chat" aria-selected="true">گفت‌وگو</button>
+      <button role="tab" id="t-calc" aria-controls="p-calc" aria-selected="false" tabindex="-1">هزینهٔ دادرسی</button>
+      <button role="tab" id="t-edit" aria-controls="p-edit" aria-selected="false" tabindex="-1">ویرایشگر</button>
+      <button role="tab" id="t-get" aria-controls="p-get" aria-selected="false" tabindex="-1">دانلود پلاگین</button>
+      <span class="seg-thumb" aria-hidden="true"></span>
+    </nav>
+    <a class="gh" href="https://github.com/yoyodolo855/iran-legal-toolkit" title="مخزن گیت‌هاب">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+      <span>گیت‌هاب</span>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ===================== ۱. گفت‌وگو ===================== -->
+<section class="panel" id="p-chat" role="tabpanel" aria-labelledby="t-chat">
+  <div class="intro">
+    <h1>پرسش حقوقی، با متن قانون.</h1>
+    <p>مدل را انتخاب کنید و پلاگین را بیازمایید. پیش از ارسال، مواد قانونی و راهنمای مرتبط در مرورگر شما پیدا و همراه پرسش به مدل داده می‌شود.</p>
+  </div>
+
+  <div class="chat card">
+    <div class="chat-head">
+      <label class="model">
+        <span>مدل</span>
+        <select id="model" disabled><option>در حال دریافت مدل‌ها…</option></select>
+      </label>
+      <div class="chat-actions">
+        <button class="btn ghost" id="models-reload" type="button">بازخوانی</button>
+        <button class="btn ghost" id="chat-clear" type="button">گفت‌وگوی تازه</button>
+      </div>
+    </div>
+    <p class="note warn"><strong>پیش از شروع:</strong> مدل‌ها از طریق <a href="https://puter.com" rel="noopener" target="_blank">Puter</a> اجرا می‌شوند و باید وارد حساب Puter شوید. سهمیهٔ رایگان Puter محدود است و هزینه با حساب خود شماست؛ این سایت کلید یا حساب شما را دریافت نمی‌کند.</p>
+    <div id="log" class="log" aria-live="polite" aria-label="گفت‌وگو">
+      <div class="msg bot"><p>موضوع را کوتاه و بدون نام، کد ملی یا شمارهٔ پرونده بنویسید. مثال: «مهلت تجدیدنظر از حکم دادگاه حقوقی چند روز است؟» یا «مادهٔ ۱۰ قانون مدنی».</p></div>
+    </div>
+    <form id="chat-form" class="composer">
+      <label class="sr" for="q">پیام شما</label>
+      <textarea id="q" rows="2" maxlength="6000" placeholder="پرسش خود را بنویسید…" required></textarea>
+      <button class="btn primary" id="send" type="submit" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5m6-7-7 7 7 7"/></svg>
+        <span>ارسال</span>
+      </button>
+    </form>
+    <p id="chat-status" class="status" role="status">در حال آماده‌سازی…</p>
+    <details class="sources" id="sources-box" hidden>
+      <summary>منابعی که به مدل داده شد</summary>
+      <ul id="sources"></ul>
+    </details>
+  </div>
+  <p class="fine">پاسخ مدل اطلاعات عمومی است و جای وکیل را نمی‌گیرد. پیام شما به Puter و ارائه‌دهندهٔ مدل فرستاده می‌شود؛ گفت‌وگو فقط در همین صفحه نگه داشته می‌شود.</p>
+</section>
+
+<!-- ===================== ۲. هزینهٔ دادرسی ===================== -->
+<section class="panel" id="p-calc" role="tabpanel" aria-labelledby="t-calc" hidden>
+  <div class="intro">
+    <h1>هزینهٔ دادرسی ۱۴۰۵.</h1>
+    <p>بر پایهٔ جدول درآمدهای دادگستری در قانون بودجهٔ ۱۴۰۵ و تعرفهٔ دفاتر خدمات الکترونیک قضایی. مبلغ قطعی را سامانه هنگام ثبت حساب می‌کند.</p>
+  </div>
+
+  <div class="calc">
+    <form id="calc-form" class="card pad" novalidate>
+      <div class="field">
+        <label for="c-kind">نوع درخواست</label>
+        <select id="c-kind">
+          <option value="money">دعوای مالی (مطالبهٔ وجه، خسارت و …)</option>
+          <option value="property">دعوای ملکی (بر پایهٔ ارزش معاملاتی)</option>
+          <option value="unknown">دعوای مالی با بهای نامعلوم</option>
+          <option value="nonmoney">دعوای غیرمالی، تأمین دلیل یا خواسته</option>
+          <option value="criminal">شکایت کیفری</option>
+          <option value="cheque">شکایت کیفری چک بلامحل</option>
+          <option value="admin">دادخواست دیوان عدالت اداری</option>
+        </select>
+      </div>
+      <div class="field" id="f-stage">
+        <span class="lbl" id="l-stage">مرحله</span>
+        <div class="chips" role="radiogroup" aria-labelledby="l-stage">
+          <label><input type="radio" name="stage" value="first" checked><span>بدوی</span></label>
+          <label><input type="radio" name="stage" value="appeal"><span>تجدیدنظر</span></label>
+          <label><input type="radio" name="stage" value="cassation"><span>فرجام</span></label>
+        </div>
+      </div>
+      <div class="field" id="f-amount">
+        <label for="c-amount" id="l-amount">ارزش خواسته</label>
+        <div class="money">
+          <input id="c-amount" inputmode="numeric" autocomplete="off" placeholder="مثلاً ۵۰۰٬۰۰۰٬۰۰۰" aria-describedby="c-words">
+          <select id="c-unit" aria-label="واحد">
+            <option value="rial">ریال</option>
+            <option value="toman">تومان</option>
+          </select>
+        </div>
+        <p class="help" id="c-words"></p>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="c-office" checked><span>کارمزد ثبت در دفتر خدمات الکترونیک قضایی را هم حساب کن</span></label>
+      </div>
+      <div class="field" id="f-extra">
+        <label for="c-extra">نفر یا صفحهٔ پیوست اضافه</label>
+        <input id="c-extra" type="number" min="0" max="200" value="0" inputmode="numeric">
+      </div>
+    </form>
+
+    <div class="card pad result" aria-live="polite">
+      <p class="eyebrow">برآورد کل</p>
+      <p class="total" id="r-total">—</p>
+      <p class="total-sub" id="r-toman"></p>
+      <ul class="lines" id="r-lines"></ul>
+      <p class="help" id="r-basis"></p>
+    </div>
+  </div>
+  <p class="fine">منبع: ردیف ۱۴۰۱۰۱ جدول درآمدهای قانون بودجهٔ ۱۴۰۵ (سامانهٔ ملی قوانین)، بند ۱۲ مادهٔ ۳ قانون وصول برخی از درآمدهای دولت، و تعرفهٔ مصوب دفاتر خدمات الکترونیک قضایی ۱۴۰۵. نرخ پلکانی نیست: بالای ۲۰۰ میلیون ریال، ۳٫۵ درصد بر کل خواسته. ناتوان از پرداخت می‌تواند دادخواست اعسار بدهد.</p>
+</section>
+
+<!-- ===================== ۳. ویرایشگر ===================== -->
+<section class="panel" id="p-edit" role="tabpanel" aria-labelledby="t-edit" hidden>
+  <div class="intro">
+    <h1>ویرایشگر متن حقوقی.</h1>
+    <p>فایل ورد را باز کنید یا متن را بنویسید، با یک دکمه نیم‌فاصله، ی و ک عربی، اعداد و نشانه‌گذاری را درست کنید و خروجی راست‌به‌چپ ورد بگیرید. همه‌چیز در مرورگر خودتان انجام می‌شود.</p>
+  </div>
+
+  <div class="editor card">
+    <div class="tools" role="toolbar" aria-label="ابزار ویرایش">
+      <div class="grp">
+        <label class="btn ghost file">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M12 18v-6m-3 3 3-3 3 3"/></svg>
+          <span>باز کردن ورد</span>
+          <input type="file" id="e-open" accept=".docx,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+        </label>
+        <button class="btn ghost" type="button" id="e-new">سند تازه</button>
+      </div>
+      <div class="grp" aria-label="قالب">
+        <select id="e-block" aria-label="نوع بند">
+          <option value="p">متن</option>
+          <option value="h1">عنوان</option>
+          <option value="h2">سرفصل</option>
+          <option value="h3">زیرفصل</option>
+        </select>
+        <button class="ico" type="button" data-cmd="bold" title="پررنگ (Ctrl+B)" aria-label="پررنگ"><b>ب</b></button>
+        <button class="ico" type="button" data-cmd="italic" title="کج (Ctrl+I)" aria-label="کج"><i>ک</i></button>
+        <button class="ico" type="button" data-cmd="underline" title="زیرخط (Ctrl+U)" aria-label="زیرخط"><u>ز</u></button>
+        <button class="ico" type="button" data-cmd="insertOrderedList" title="فهرست شماره‌دار" aria-label="فهرست شماره‌دار">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1v4M4 10h2M4 14h2l-2 3h2M10 6h10M10 12h10M10 18h10"/></svg>
+        </button>
+        <button class="ico" type="button" data-cmd="insertUnorderedList" title="فهرست نقطه‌دار" aria-label="فهرست نقطه‌دار">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><circle cx="5" cy="6" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="18" r="1.2"/></svg>
+        </button>
+        <button class="ico" type="button" data-zwnj title="نیم‌فاصله (Shift+Space)" aria-label="درج نیم‌فاصله">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v2h16v-2M12 6v8"/></svg>
+        </button>
+      </div>
+      <div class="grp">
+        <button class="btn soft" type="button" id="e-fix">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 1.5 3L20 8.5 16.5 10 15 13l-1.5-3L10 8.5 13.5 7zM6 14l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></svg>
+          <span>درست‌نویسی</span>
+        </button>
+        <label class="check sm"><input type="checkbox" id="e-hashv"><span>حذف «می‌باشد»</span></label>
+      </div>
+    </div>
+
+    <div id="doc" class="doc" contenteditable="true" spellcheck="true" dir="rtl" role="textbox" aria-multiline="true" aria-label="متن سند"></div>
+
+    <div class="foot">
+      <p class="status" id="e-status" role="status">آماده</p>
+      <div class="grp">
+        <button class="btn ghost" type="button" id="e-copy">کپی متن</button>
+        <button class="btn ghost" type="button" id="e-txt">دانلود متن</button>
+        <button class="btn primary" type="button" id="e-docx">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg>
+          <span>دانلود ورد</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <p class="fine">قواعد درست‌نویسی برگرفته از <a href="https://github.com/ali2000hos/persian-writing" rel="noopener" target="_blank">Persian Writing</a> (مجوز MIT) است و فقط تغییرهای مطمئن را اعمال می‌کند. متن شما جایی فرستاده نمی‌شود و فقط در حافظهٔ همین مرورگر می‌ماند. فایل ورد خروجی ساده است: عنوان، متن، فهرست، پررنگ، کج و زیرخط؛ جدول و تصویر فایل اصلی منتقل نمی‌شود.</p>
+</section>
+
+<!-- ===================== ۴. دانلود پلاگین ===================== -->
+<section class="panel" id="p-get" role="tabpanel" aria-labelledby="t-get" hidden>
+  <div class="intro">
+    <h1>پلاگین را روی هوش مصنوعی خودتان نصب کنید.</h1>
+    <p>هوش مصنوعی خود را پیدا کنید، فایل را بگیرید و سه قدم نصب را دنبال کنید. اگر مطمئن نیستید: بخش Skills دارد؟ اسکیل کامل. ندارد؟ فایل قابل حمل.</p>
+  </div>
+
+  <div class="filter">
+    <label class="sr" for="g-search">جست‌وجوی هوش مصنوعی</label>
+    <input id="g-search" type="search" placeholder="جست‌وجو: Claude، ChatGPT، DeepSeek…" autocomplete="off">
+  </div>
+  <div class="providers" id="providers"></div>
+
+  <h2 class="h2">همهٔ فایل‌ها</h2>
+  <div class="files">
+    <a class="file-card card" href="https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit-skill.zip">
+      <strong>اسکیل کامل</strong><span>ZIP · حدود ۲٫۵ مگابایت · ۶۴ قانون</span>
+    </a>
+    <a class="file-card card" href="https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit-skill-lite.zip">
+      <strong>اسکیل سبک</strong><span>ZIP · زیر ۱۰۰ فایل · ۳۴ قانون پرکاربرد</span>
+    </a>
+    <a class="file-card card" href="https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit-portable.md">
+      <strong>فایل قابل حمل کامل</strong><span>MD · حدود ۷۴۰ کیلوبایت</span>
+    </a>
+    <a class="file-card card" href="https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit-lite.md">
+      <strong>فایل قابل حمل سبک</strong><span>MD · حدود ۸۰ کیلوبایت</span>
+    </a>
+    <a class="file-card card" href="https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit.plugin">
+      <strong>پلاگین Claude</strong><span>.plugin · نصب با یک کلیک در Claude</span>
+    </a>
+    <a class="file-card card" href="https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/laws.zip">
+      <strong>متن کامل قوانین</strong><span>ZIP · ماده‌به‌ماده</span>
+    </a>
+  </div>
+  <p class="fine">منوها و طرح‌های اشتراک هر شرکت مدام عوض می‌شود و نام دکمه‌ها ممکن است کمی فرق کند (بررسی‌شده در آبان ۱۴۰۵). راهنمای کامل در <a href="https://github.com/yoyodolo855/iran-legal-toolkit/blob/main/INSTALL.md">INSTALL.md</a>.</p>
+</section>
+
+</main>
+
+<footer class="foot-site">
+  <p>ساختهٔ yoyodolo · رایگان با مجوز CC BY 4.0 · <a href="https://github.com/yoyodolo855/iran-legal-toolkit">کد و راهنما در گیت‌هاب</a> · <span id="ver"></span></p>
+  <p>این ابزارها اطلاعات عمومی می‌دهند و جای مشاورهٔ وکیل یا مرجع رسمی را نمی‌گیرند.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://js.puter.com/v2/" defer></script>
+<script src="assets/fa.js" defer></script>
+<script src="assets/docx.js" defer></script>
+<script src="assets/app.js" defer></script>
+</body>
+</html>
