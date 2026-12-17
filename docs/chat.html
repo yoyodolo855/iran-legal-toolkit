@@ -1,0 +1,36 @@
+---
+layout: default
+title: گفت‌وگوی حقوقی آزمایشی
+permalink: /chat.html
+description: گفت‌وگوی آزمایشی با منابع حقوقی جعبه‌ابزار ایران
+---
+
+<link rel="stylesheet" href="{{ '/assets/chat.css' | relative_url }}">
+<section class="chat-page" aria-labelledby="chat-title">
+  <div class="chat-hero">
+    <p class="eyebrow">آزمایشی · خصوصی در این صفحه</p>
+    <h1 id="chat-title">پرسش حقوقی، با ارجاع به منابع</h1>
+    <p>این ابزار فقط یک نمونهٔ مرورگری است: منابع مرتبط را از همین سایت پیدا می‌کند و متن کوتاه آن‌ها را برای پاسخ به مدل انتخابی می‌فرستد.</p>
+  </div>
+  <div class="notice notice-warning"><strong>قبل از شروع:</strong> برای استفاده باید در Puter وارد شوید. سهمیهٔ رایگان محدود است و پس از آن ممکن است Puter ارتقای پولی پیشنهاد کند؛ مدل‌ها، ارائه‌دهنده‌ها و سطح استفادهٔ رایگان متغیرند. این پروژه کلید یا حساب کاربری شما را دریافت نمی‌کند؛ هزینه و حساب با کاربر است.</div>
+  <div class="notice notice-privacy"><strong>حریم خصوصی:</strong> پیام شما به Puter و مدل/ارائه‌دهندهٔ انتخابی می‌رود. نام، کد ملی، شماره پرونده، نشانی یا دادهٔ حساس را وارد نکنید. این صفحه داده‌ای را روی سرور پروژه ذخیره نمی‌کند و گفتگو فقط تا زمان بازبودن همین صفحه در حافظه است.</div>
+  <div class="chat-toolbar">
+    <label for="model-select">مدل</label>
+    <select id="model-select" disabled><option>در حال دریافت مدل‌ها…</option></select>
+    <button id="refresh-models" class="button secondary" type="button">بازخوانی مدل‌ها</button>
+    <button id="clear-chat" class="button secondary" type="button">پاک‌کردن گفتگو</button>
+  </div>
+  <p id="runtime-status" class="status" role="status">در حال آماده‌سازی Puter…</p>
+  <div id="messages" class="messages" aria-live="polite" aria-label="گفتگو">
+    <div class="bubble assistant"><strong>راهنما</strong><p>موضوع را کوتاه و بدون اطلاعات هویتی یا محرمانه بنویسید. این ابزار مشاورهٔ حقوقی نیست و نتیجهٔ پرونده را تضمین نمی‌کند.</p></div>
+  </div>
+  <form id="chat-form" class="composer">
+    <label class="sr-only" for="prompt">پیام شما</label>
+    <textarea id="prompt" rows="3" maxlength="8000" placeholder="مثلاً: برای مطالبهٔ طلب چه مدارکی لازم است؟" required></textarea>
+    <button id="send" class="button primary" type="submit" disabled>ارسال</button>
+  </form>
+  <aside class="sources" aria-labelledby="sources-title"><h2 id="sources-title">منابع این پاسخ</h2><ul id="source-list"><li>پس از بازیابی منابع، پیوند آن‌ها اینجا نمایش داده می‌شود.</li></ul></aside>
+  <p class="demo-disclaimer">این نسخهٔ نمایشی اطلاعات عمومی فراهم می‌کند، جای وکیل یا مرجع رسمی نیست، و باید با متن رسمی و وضعیت روز تطبیق داده شود.</p>
+</section>
+<script defer src="https://js.puter.com/v2/"></script>
+<script defer src="{{ '/assets/chat.js' | relative_url }}" data-base="{{ '/data' | relative_url }}"></script>

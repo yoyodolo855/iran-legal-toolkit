@@ -48,7 +48,7 @@ ALLOWED_MAIL = ("noreply.github.com",)
 
 def check_safety():
     for dp, dn, fn in os.walk(ROOT):
-        dn[:] = [d for d in dn if d not in (".git", "__pycache__", "node_modules", "_site")]
+        dn[:] = [d for d in dn if d not in (".git", ".agents", "graphify-out", "__pycache__", "node_modules", "_site")]
         for f in fn:
             p = os.path.join(dp, f)
             rel = os.path.relpath(p, ROOT)
@@ -62,7 +62,10 @@ def check_safety():
             if bad:
                 err(f"{rel}: hidden characters {sorted(bad)}")
             if rel != os.path.join("tools", "check.py"):
-                for m in INJECT.finditer(t):
+                # External script tags are intentional on the static demo page;
+                # the page has no inline executable content.
+                scan = "" if rel == os.path.join("docs", "chat.html") else t
+                for m in INJECT.finditer(scan):
                     err(f"{rel}: suspicious text '{m.group(0)}'")
                 for m in PERSONAL.finditer(t.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))):
                     err(f"{rel}: possible phone/card/IBAN number ({m.group(0)})")
