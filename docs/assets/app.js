@@ -428,8 +428,8 @@
   /* ======================================================================
      ۲. هزینهٔ دادرسی ۱۴۰۵ — court-fees-1405.md + fees-1405.md (rial)
      ====================================================================== */
-  var OFFICE = { file: 1445600, extra: 132050 };
-  var calc = { kind: $('#c-kind'), amount: $('#c-amount'), unit: $('#c-unit'), office: $('#c-office'), extra: $('#c-extra') };
+  var OFFICE = { filing: 1445600, notice: 1181500, protest: 945200, extra: 132050 };
+  var calc = { kind: $('#c-kind'), amount: $('#c-amount'), unit: $('#c-unit'), office: $('#c-office'), service: $('#c-office-service'), extra: $('#c-extra'), error: $('#c-error') };
   var ONES = ['', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه'], TEENS = ['ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده', 'هفده', 'هجده', 'نوزده'],
     TENS = ['', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود'], HUND = ['', 'یکصد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد', 'هشتصد', 'نهصد'],
     SCALE = ['', 'هزار', 'میلیون', 'میلیارد', 'هزار میلیارد'];
@@ -444,7 +444,8 @@
     while (n > 0 && i < SCALE.length) { var c = n % 1000; if (c) parts.unshift(words3(c) + (SCALE[i] ? ' ' + SCALE[i] : '')); n = Math.floor(n / 1000); i++; }
     return parts.join(' و ');
   }
-  function parseAmount(s) { var d = FAd.toEnDigits(s).replace(/[^\d]/g, ''); return d ? Number(d.slice(0, 16)) : 0; }
+  // Keep the calculation inside JavaScript's exact-integer range, including rial conversion.
+  function parseAmount(s) { var d = FAd.toEnDigits(s).replace(/[^\d]/g, ''); return !d ? 0 : (d.length > 14 ? NaN : Number(d)); }
   function stage() { var r = $('input[name=stage]:checked'); return r ? r.value : 'first'; }
   var KIND = {
     money: { stages: ['first', 'appeal', 'cassation'], amount: 'ارزش خواسته' },
@@ -480,27 +481,36 @@
     if (stages.length && stages.indexOf(stage()) < 0) $('input[name=stage][value=first]').checked = true;
     $('#f-amount').hidden = !k.amount; if (k.amount) $('#l-amount').textContent = k.amount;
     var raw = parseAmount(calc.amount.value), amt = calc.unit.value === 'toman' ? raw * 10 : raw;
-    $('#c-words').textContent = raw ? toWords(raw) + (calc.unit.value === 'toman' ? ' تومان' : ' ریال') + (calc.unit.value === 'toman' ? ' (' + FAd.group(amt) + ' ریال)' : '') : '';
-    var extra = Math.max(0, Math.min(200, parseInt(FAd.toEnDigits(calc.extra.value), 10) || 0));
+    $('#c-words').textContent = raw > 0 ? toWords(raw) + (calc.unit.value === 'toman' ? ' تومان' : ' ریال') + (calc.unit.value === 'toman' ? ' (' + FAd.group(amt) + ' ریال)' : '') : '';
+    var extraRaw = FAd.toEnDigits(calc.extra.value).trim(), extra = extraRaw ? Number(extraRaw) : 0;
+    var validExtra = /^\d{1,3}$/.test(extraRaw || '0') && extra >= 0 && extra <= 200;
+    var amountTooLarge = Number.isNaN(raw) || (calc.unit.value === 'toman' && raw > Number.MAX_SAFE_INTEGER / 10);
+    $('#f-office-service').hidden = !calc.office.checked;
     $('#f-extra').hidden = !calc.office.checked;
+    calc.error.textContent = amountTooLarge ? 'مبلغ بیش از ظرفیت دقیق این ابزار است؛ عددی تا ۱۴ رقم وارد کنید.' : (!validExtra ? 'تعداد باید عددی صحیح بین صفر و ۲۰۰ باشد.' : '');
     var lines = $('#r-lines');
+    if (amountTooLarge || !validExtra) {
+      $('#r-total').textContent = '—'; $('#r-toman').textContent = 'ورودی را اصلاح کنید.';
+      lines.replaceChildren(); $('#r-basis').textContent = ''; return;
+    }
     if (k.amount && !amt) {
       $('#r-total').textContent = '—'; $('#r-toman').textContent = k.amount + ' را وارد کنید.';
       lines.replaceChildren(); $('#r-basis').textContent = ''; return;
     }
-    var c = courtFee(kind, stage(), amt), office = calc.office.checked ? OFFICE.file + extra * OFFICE.extra : 0;
+    var c = courtFee(kind, stage(), amt), office = 0;
+    if (calc.office.checked) office = OFFICE[calc.service.value] + extra * OFFICE.extra;
     var total = c.fee + office, max = c.max ? c.max + office : 0;
     $('#r-total').textContent = (max ? FAd.group(total) + ' تا ' + FAd.group(max) : FAd.group(total)) + ' ریال';
     $('#r-toman').textContent = 'برابر ' + (max ? FAd.group(total / 10) + ' تا ' + FAd.group(max / 10) : FAd.group(total / 10)) + ' تومان';
     var L = [line(c.label, c.max ? FAd.group(c.fee) + ' تا ' + FAd.group(c.max) : FAd.group(c.fee))];
     if (calc.office.checked) {
-      L.push(line('کارمزد ثبت در دفتر خدمات', FAd.group(OFFICE.file)));
+      L.push(line('کارمزد ثبت در دفتر خدمات', FAd.group(OFFICE[calc.service.value])));
       if (extra) L.push(line('نفر یا صفحهٔ اضافه (' + FAd.toFaDigits(extra) + ' × ' + FAd.group(OFFICE.extra) + ')', FAd.group(extra * OFFICE.extra)));
-      L.push(line('اگر متن را آماده نبرید، کارمزد تدوین', '+ ' + FAd.group(2814750), true));
+      if (calc.service.value === 'filing') L.push(line('اگر متن را آماده نبرید، کارمزد تدوین', '+ ' + FAd.group(2814750), true));
     }
     lines.replaceChildren.apply(lines, L);
-    $('#r-basis').textContent = 'مستند: ' + c.basis + (calc.office.checked ? ' کارمزد دفتر: تعرفهٔ مصوب ۱۴۰۵ دفاتر خدمات الکترونیک قضایی.' : '');
-    store.set('calc', { kind: kind, stage: stage(), amount: calc.amount.value, unit: calc.unit.value, office: calc.office.checked, extra: extra });
+    $('#r-basis').textContent = 'مستند: ' + c.basis + (calc.office.checked ? ' کارمزد دفتر: تعرفهٔ مصوب ۱۴۰۵ دفاتر خدمات الکترونیک قضایی؛ کارمزد تدوین در جمع نیامده و فقط در صورت نداشتن متن آماده اعمال می‌شود.' : '');
+    store.set('calc', { kind: kind, stage: stage(), amount: calc.amount.value, unit: calc.unit.value, office: calc.office.checked, service: calc.service.value, extra: extra });
   }
   calc.amount.addEventListener('input', function () {
     var n = parseAmount(calc.amount.value), pos = calc.amount.value.length - calc.amount.selectionStart;
@@ -515,7 +525,7 @@
     if (KIND[s.kind]) calc.kind.value = s.kind;
     var r = $('input[name=stage][value="' + s.stage + '"]'); if (r) r.checked = true;
     calc.amount.value = s.amount || ''; calc.unit.value = s.unit === 'toman' ? 'toman' : 'rial';
-    calc.office.checked = s.office !== false; calc.extra.value = s.extra || 0;
+    calc.office.checked = s.office !== false; calc.service.value = OFFICE[s.service] ? s.service : 'filing'; calc.extra.value = s.extra || 0;
   })();
   runCalc();
 
