@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://yoyodolo855.github.io/iran-legal-toolkit/sitemap.xml

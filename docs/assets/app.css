@@ -196,3 +196,12 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.bar,.tools,.foot,.foot-site,.intro,.fine,.toast{display:none!important}.card{box-shadow:none}.doc{padding:0}}
+/* chat: live-plugin badge, model tag, inline buttons in status */
+.plugin-badge{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:4px 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600}
+.plugin-badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.msg .by{display:block;margin-top:6px;color:var(--ink3);font-size:12px;direction:ltr;text-align:right}
+.status .btn{min-height:36px;padding:0 12px;margin-inline-start:6px}
+.seo{max-width:880px;margin:24px auto 0;padding:0 20px;color:var(--ink2);font-size:14px}
+.seo h2{font-size:17px;color:var(--ink);margin:18px 0 6px}
+.seo dt{font-weight:600;color:var(--ink);margin-top:10px}
+.seo dd{margin:2px 0 0}
