@@ -130,6 +130,10 @@
     var nq = norm(q), keys = topics(nq), hits = [];
     var tokens = nq.split(/[^\p{L}\p{N}]+/u).filter(function (t) { return t.length > 2 && STOP.indexOf(t) < 0; });
     var nums = []; nq.replace(/(?:ماده|مواد|اصل)\s*(?:ی|ٔ)?\s*(\d+)/g, function (m, n) { nums.push(n); return m; });
+    if (!nums.length) nq.replace(/(?:قانون|بند)\s*(\d{1,3})(?!\d)/g, function (m, n) { nums.push(n); return m; });
+    var opNo = (nq.match(/\d{1,2}\/\d{4}\/\d{1,5}/) || [])[0];
+    if (opNo) nums = [opNo];
+    else nq.replace(/(?:رای|رأی|نظریه)[^\d]{0,25}?(\d{2,4})(?![\d/])/g, function (m, n) { if (nums.indexOf(n) < 0) nums.push(n); return m; });
     // 1. guides: the topic's best reference (term frequency), plus the deadline/fee tables when asked.
     //    Only the paragraphs that match the question are sent, so the right part fits.
     var addGuide = function (p) {
@@ -154,7 +158,7 @@
       if ((LAWWORDS[l.key] || []).some(function (w) { return nq.indexOf(w) >= 0; })) s += 6;
       return { law: l, s: s };
     }).filter(function (x) { return x.s >= 3; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 2).map(function (x) { return x.law; });
-    if (!laws.length && nums.length) laws = manifest.laws.filter(function (l) { return l.key === 'civil'; });
+    if (!laws.length && nums.length && !ruleKeys(nq).length) laws = manifest.laws.filter(function (l) { return l.key === 'civil'; });
     for (var i = 0; i < laws.length; i++) {
       var law = laws[i], d = await getJson('laws/' + law.key + '.json'), arts = d.articles || [], picked = [];
       if (nums.length) picked = arts.filter(function (a) { var lab = norm(a[0]).replace(/[^\p{N}]/gu, ' ').trim().split(' ')[0]; return nums.indexOf(lab) >= 0 && !/تبصره/.test(a[0]); });
@@ -166,7 +170,73 @@
       }
       picked.slice(0, 3).forEach(function (a) { hits.push({ title: law.title + ' — ' + a[0], text: String(a[1]).slice(0, 3500), url: DATA + 'laws/' + law.key + '.json' }); });
     }
-    return hits.slice(0, 7);
+    // 3. rulings and collections (Awqaf laws, farmland use, unification rulings, advisory opinions, ...)
+    (await searchRulings(nq, tokens, nums, laws.length)).forEach(function (h) { hits.push(h); });
+    return hits.slice(0, 8);
+  }
+  // Words that point a question at a collection. Matched on the normalised question.
+  var RULEWORDS = [
+    [/^awqaf/, ['اوقاف', 'وقف', 'موقوفه', 'موقوفات', 'متولی', 'حج', 'بقاع متبرکه', 'رقبات', 'امور خیریه']],
+    [/^farmland/, ['کاربری', 'زراعی', 'باغ', 'اراضی کشاورزی']],
+    [/^supreme-court/, ['وحدت رویه', 'دیوان عالی']],
+    [/^advisory/, ['نظریه مشورتی', 'نظر مشورتی', 'اداره کل حقوقی', 'استعلام']],
+    [/^administrative-court/, ['دیوان عدالت', 'تامین اجتماعی']],
+    [/^guardian/, ['شورای نگهبان', 'نظر تفسیری']]
+  ];
+  var ruleCache = {};
+  async function ruleItems(key) {
+    if (!ruleCache[key]) {
+      var d = await getJson('rulings/' + key + '.json');
+      ruleCache[key] = { ocr: /ocr/i.test(key + ' ' + d.title) || /بازخوانی نوری/.test(d.head || ''), items: (d.articles || []).map(function (a) { return { label: a[0], raw: String(a[1]), n: norm(a[1]) }; }) };
+    }
+    return ruleCache[key];
+  }
+  function ruleKeys(nq) {
+    return manifest.rulings.map(function (r) {
+      var rw = RULEWORDS.filter(function (x) { return x[0].test(r.key); })[0], s = 0;
+      if (rw) rw[1].forEach(function (w) { if (nq.indexOf(norm(w)) >= 0) s += 3; });
+      return { r: r, s: s };
+    }).filter(function (x) { return x.s >= 3; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 3);
+  }
+  async function searchRulings(nq, tokens, nums, lawHits) {
+    var keys = ruleKeys(nq), out = [];
+    if (nums.length && /رای|رأی|نظریه|\d\/\d{4}\//.test(nq)) {
+      for (var j = 0; j < keys.length; j++) {
+        var rr = keys[j].r, cc = await ruleItems(rr.key);
+        cc.items.forEach(function (it) {
+          var lab = norm(it.label).replace(/\(.*?\)/g, ' ');
+          if (nums.some(function (n) { return n.indexOf('/') > 0 ? lab.indexOf(n) >= 0 : new RegExp('(^|[^\\d/])' + n + '([^\\d/]|$)').test(lab); }))
+            out.push({ title: rr.title + ' — ' + it.label, text: (cc.ocr ? '[متن OCR از کتاب اسکن‌شده؛ ممکن است چند واژه یا رقم اشتباه خوانده شده باشد]\n' : '') + it.raw.slice(0, 3500), url: REPO + '/blob/main/plugins/iran-legal-toolkit/skills/iran-law-texts/rulings/' + rr.key + '.md' });
+        });
+      }
+      if (out.length) return out.slice(0, 3);
+    }
+    for (var i = 0; i < keys.length; i++) {
+      var r = keys[i].r, c = await ruleItems(r.key), found = [];
+      var url = REPO + '/blob/main/plugins/iran-legal-toolkit/skills/iran-law-texts/rulings/' + r.key + '.md';
+      if (nums.length) {
+        // "ماده ۷" inside long collection pages: window around each match, ranked by nearby question words
+        var firstDef = true;
+        c.items.forEach(function (it) {
+          var re = /(?:ماده|اصل)\s*(\d+)/g, m;
+          while ((m = re.exec(it.n))) {
+            if (nums.indexOf(m[1]) < 0) continue;
+            var a = Math.max(0, m.index - 250), win = it.n.slice(a, m.index + 1800);
+            var ctx = it.n.slice(Math.max(0, m.index - 3000), m.index + 600);
+            var defn = /^(?:ماده|اصل)\s*\d+\s*[:\-–ـ.]/.test(it.n.slice(m.index, m.index + 14));
+            var bonus = defn ? (firstDef ? 8 : 4) : 0; if (defn) firstDef = false;
+            found.push({ label: it.label, text: win, s: Math.min(6, freq(ctx, tokens)) + bonus });
+          }
+        });
+      }
+      if (!found.length) found = c.items.map(function (it) { return { label: it.label, text: passage(it.raw, tokens, 2500), s: freq(it.n, tokens) / Math.sqrt(it.n.length / 2000 + 1) }; }).filter(function (x) { return x.s > 0; });
+      found.sort(function (a, b) { return b.s - a.s; });
+      var seen = {};
+      found.filter(function (x) { if (seen[x.label + x.text.slice(0, 40)]) return false; seen[x.label + x.text.slice(0, 40)] = 1; return true; }).slice(0, lawHits ? 1 : (nums.length ? 3 : 2)).forEach(function (x) {
+        out.push({ title: r.title + ' — ' + x.label, text: (c.ocr ? '[متن OCR از کتاب اسکن‌شده؛ ممکن است چند واژه یا رقم اشتباه خوانده شده باشد]\n' : '') + x.text, url: url });
+      });
+    }
+    return out;
   }
   function addMsg(role, text) {
     var m = el('div', { class: 'msg ' + role }, [el('p', { text: text })]);
