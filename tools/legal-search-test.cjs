@@ -59,6 +59,14 @@ async function main() {
   }
   assert.deepEqual(rank(docs, ['کار']), []);
   assert.deepEqual(rank(docs, []), []);
+  const samples = [['A', 'شرط ضمن عقد'], ['B', 'سندهای رسمی'], ['C', 'امضای شاهد']];
+  for (const q of ['شروط', 'شرط‌ها', 'شرطهایی', 'توافق', 'عقود']) {
+    assert.deepEqual(rank(samples, q), [samples[0]], q);
+  }
+  assert.deepEqual(rank(samples, ['اسناد', 'رسمی']), [samples[1]]);
+  assert.deepEqual(rank(samples, 'سند'), [samples[1]]);
+  assert.deepEqual(rank(samples, 'آیا چگونه می‌شود؟'), []);
+  assert.deepEqual(rank([['A', 'مجاز'], ['B', 'غیرمجاز']], 'غیرمجاز'), [['B', 'غیرمجاز']]);
   const corpus = ['سند '.repeat(1) + 'متن '.repeat(80), 'سند', 'سند سند', 'سند', 'رهن سند'].map((t,i) => [i,t]);
   assert.deepEqual(rank(corpus, ['سند','رهن']).map(a => a[0]), [4,2,1]);
   assert.ok(rank(civil, ['قراردادهای', 'خصوصی']).includes(civil[9]));

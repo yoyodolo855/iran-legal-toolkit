@@ -8,3 +8,16 @@ binding = "AI"
 name = "LIMIT"
 namespace_id = "1048"
 simple = { limit = 6, period = 60 }
+
+[vars]
+DAILY_CF = "50"
+DAILY_RANK = "100"
+DAILY_GEMINI = "0"
+
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "DailyBudget"
+
+[[migrations]]
+tag = "budget-v1"
+new_sqlite_classes = ["DailyBudget"]
