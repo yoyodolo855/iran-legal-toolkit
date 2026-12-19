@@ -161,7 +161,7 @@
     'iran-property-lease': ['اجاره', 'مستاجر', 'موجر', 'تخلیه', 'ودیعه', 'رهن', 'شارژ', 'آپارتمان'],
     'iran-contracts-deeds': ['قرارداد', 'قولنامه', 'مبایعه', 'سند', 'چک', 'سفته', 'وکالت', 'پیش فروش'],
     'iran-criminal-procedure': ['بازداشت', 'جرم', 'شکایت کیفری', 'شکواییه', 'وثیقه', 'کلاهبرداری', 'دادسرا', 'مجازات', 'سرقت', 'توهین'],
-    'iran-civil-litigation': ['دادخواست', 'تجدیدنظر', 'دادگاه', 'اجرای حکم', 'خسارت', 'مطالبه', 'ابلاغ', 'هزینه دادرسی', 'تصادف'],
+    'iran-civil-litigation': ['داوری', 'رای داور', 'رأی داور', 'دادخواست', 'تجدیدنظر', 'دادگاه', 'اجرای حکم', 'خسارت', 'مطالبه', 'ابلاغ', 'هزینه دادرسی', 'تصادف'],
     'iran-official-letters': ['نامه', 'اظهارنامه', 'درخواست اداری', 'لایحه']
   };
   var LAWWORDS = { cheque: ['چک'], family: ['مهریه', 'طلاق', 'حضانت', 'نفقه'], labor: ['کارگر', 'کارفرما', 'سنوات'], 'lease-1376': ['اجاره', 'مستاجر', 'تخلیه'], 'third-party-insurance': ['بیمه شخص ثالث', 'تصادف'], 'computer-crimes': ['اینترنت', 'هک', 'رایانه'], 'financial-judgments': ['اعسار', 'زندان بدهی'] };
@@ -222,6 +222,11 @@
     if (!laws.length && nums.length && !ruleKeys(nq).length) laws = manifest.laws.filter(function (l) { return l.key === 'civil'; });
     for (var i = 0; i < laws.length; i++) {
       var law = laws[i], d = await getJson('laws/' + law.key + '.json'), arts = d.articles || [], picked = [];
+      // Domestic arbitration: grounds, deadline including exceptions, and late filing.
+      if (!nums.length && law.key === 'civil-procedure' && /داور/.test(nq) &&
+          /ابطال|باطل|بطلان|اعتراض|مهلت/.test(nq) && !/بین الملل|خارجی/.test(nq)) {
+        picked = arts.filter(function (a) { return /^ماده\s*(489|490|492)$/.test(norm(a[0])); });
+      }
       if (nums.length) picked = arts.filter(function (a) { var lab = norm(a[0]).replace(/[^\p{N}]/gu, ' ').trim().split(' ')[0]; return nums.indexOf(lab) >= 0 && !/تبصره/.test(a[0]); });
       if (!picked.length) {
         var words = tokens.concat(LAWWORDS[law.key] || []);
@@ -330,7 +335,7 @@
     );
     var all = Array.prototype.map.call(ui.model.options, function (o) { return o.value; });
     ui.model.value = saved && saved !== PUTER_PICK && all.indexOf(saved) >= 0 ? saved : 'kilo:' + KILO_AUTO;
-    ui.model.disabled = ui.send.disabled = false;
+    ui.model.disabled = ui.send.disabled = busy;
   }
   async function loadModels() {
     ui.status.textContent = 'در حال دریافت فهرست مدل‌های رایگان…';
@@ -343,7 +348,7 @@
       }).map(function (m) { return { id: m.id, name: String(m.name || m.id).replace(/\s*\(free\)\s*$/i, '') }; });
       if (free.length) { kiloList = [kiloList[0]].concat(free.slice(0, 40)); renderModels(); }
     } catch (e) { /* keep the auto model */ }
-    ui.status.textContent = 'آماده است. بدون ثبت‌نام بپرسید؛ پلاگین حقوقی پیش از هر پاسخ به مدل داده می‌شود.';
+    if (!busy) ui.status.textContent = 'آماده است. بدون ثبت‌نام بپرسید؛ پلاگین حقوقی پیش از هر پاسخ به مدل داده می‌شود.';
   }
   async function puterReady(interactive) {
     if (!window.puter) { ui.status.textContent = 'در حال بارگیری Puter…'; await loadScript('https://js.puter.com/v2/'); }
@@ -381,11 +386,11 @@
     var m = ''; try { m = JSON.parse(body).error.message; } catch (e) { m = String(body || '').slice(0, 200); }
     return 'خطای ' + status + (m ? ': ' + m : '');
   }
-  async function kiloChat(model, messages, onText) {
+  async function kiloChat(model, messages) {
     var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 120000);
     try {
       var r = await fetch(KILO + 'chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: model, stream: true, messages: messages, max_tokens: 4000 }) });
+        body: JSON.stringify({ model: model, stream: true, messages: messages, max_tokens: 4000, temperature: 0.2 }) });
       if (!r.ok) { var e = new Error(errText(r.status, await r.text(), r.headers.get('Retry-After'))); e.status = r.status; throw e; }
       var used = r.headers.get('x-kilo-resolved-model') || model, reader = r.body.getReader(), dec = new TextDecoder(), buf = '', answer = '';
       var line = function (l) {
@@ -394,27 +399,28 @@
         var j; try { j = JSON.parse(data); } catch (x) { return; }
         if (j.error) throw new Error(j.error.message || 'خطای مدل');
         var t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
-        if (t) { answer += t; onText(answer); }
+        if (typeof t === 'string') answer += t;
+        if (j.choices && j.choices[0] && j.choices[0].finish_reason === 'length') throw new Error('پاسخ ناتمام ماند. پرسش را کوتاه‌تر کنید.');
       };
       for (;;) {
         var c = await reader.read(); if (c.done) break;
         buf += dec.decode(c.value, { stream: true });
         var parts = buf.split('\n'); buf = parts.pop(); parts.forEach(line);
       }
-      line(buf);
+      line(buf + dec.decode());
       return { text: answer, model: used };
     } catch (e) {
       if (e.name === 'AbortError') throw new Error('پاسخ بیش از حد طول کشید. دوباره بفرستید یا مدل دیگری انتخاب کنید.');
       throw e;
     } finally { clearTimeout(timer); }
   }
-  async function puterChat(model, messages, onText) {
+  async function puterChat(model, messages) {
     var stream = await puter.ai.chat(messages, { model: model, stream: true }), answer = '';
     if (stream && typeof stream[Symbol.asyncIterator] === 'function') {
       for await (var chunk of stream) {
         if (chunk && chunk.type === 'error') throw new Error(chunk.message || 'خطای مدل');
         answer += (chunk && (chunk.text || (chunk.delta && chunk.delta.text))) || '';
-        if (answer) onText(answer);
+
       }
     } else answer = String((stream && stream.message && stream.message.content) || stream || '');
     return { text: answer, model: model };
@@ -426,7 +432,38 @@
     var ctx = src.length ? src.map(function (s, i) { return '[' + (i + 1) + '] ' + s.title + '\n' + s.text; }).join('\n\n') : '(برای این پرسش متنی پیدا نشد)';
     return (systemPrompt || 'تو دستیار اطلاعات عمومی حقوق ایران هستی، نه وکیل.') +
       '\n\n# پلاگین جعبه‌ابزار حقوقی ایران (نسخهٔ ' + (manifest && manifest.version) + '): دستور اصلی\n' + core +
-      '\n\n# قواعد این صفحه\nدر این صفحه ابزار MCP نداری؛ صفحه کار ابزارهای پلاگین (خواندن راهنما و get_articles) را انجام داده و نتیجه را در «منابع بازیابی‌شده» گذاشته است. فقط به فارسی پاسخ بده. هر حکم را با شمارهٔ منبع [n]، نام قانون و شمارهٔ ماده بیاور. اگر منابع کافی نیست صریح بگو و شمارهٔ ماده، مبلغ یا مهلت را حدس نزن. پاسخ اطلاعات عمومی است، نه مشاورهٔ وکالتی.\n\n# منابع بازیابی‌شده\n' + ctx;
+      '\n\n# قواعد این صفحه\nدر این صفحه ابزار MCP نداری؛ صفحه کار ابزارهای پلاگین (خواندن راهنما و get_articles) را انجام داده و نتیجه را در «منابع بازیابی‌شده» گذاشته است. فقط به فارسی پاسخ بده. هر حکم را با شمارهٔ منبع [n]، نام قانون و شمارهٔ ماده بیاور. اگر منابع کافی نیست صریح بگو و شمارهٔ ماده، مبلغ یا مهلت را حدس نزن. پاسخ اطلاعات عمومی است، نه مشاورهٔ وکالتی.\n\n# منابع بازیابی‌شده\n' + ctx +
+      '\n\nپاسخ نهایی را فقط به فارسی روان و با خط فارسی بنویس. از ترکیب زبان‌ها، فرمول، نشانه‌گذاری تزئینی و نام ابزارها بپرهیز. به‌جز متن درخواستی کاربر، پاسخ کوتاه باشد. شماره‌ها را فقط از منابع بالا نقل کن و استثناهای مهلت را حذف نکن.';
+  }
+  // Validate the completed reply, not individual tokens: a broken fragment must
+  // never enter the visible log or become context for a follow-up question.
+  function readableReply(raw, question) {
+    if (typeof raw !== 'string') return '';
+    var text = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    if (/<\/?think>|\uFFFD|\[object Object\]|[\u202a-\u202e]/i.test(text)) return '';
+    var sample = text.replace(/https?:\/\/[^\s<>]+|\b[\w.-]+\.(?:ir|org|com)\b/gi, ' ');
+    var letters = sample.match(/\p{L}/gu) || [];
+    var fa = letters.filter(function (c) { return /\p{Script=Arabic}/u.test(c); }).length;
+    if (fa < 3 || fa < letters.length * 0.75) return '';
+    var foreign = sample.match(/[^\p{Script=Arabic}\p{M}\p{N}\p{P}\p{Z}\s\p{S}\u200c]+/gu) || [];
+    if (foreign.some(function (w) { return !/^[a-z]+$/i.test(w) && question.indexOf(w) < 0; })) return '';
+    if (/[a-z][آ-ی]|[آ-ی][a-z]|\^\{|[=+^$%#@*!?]{6,}/i.test(sample)) return '';
+    var unknown = foreign.filter(function (w) { return question.indexOf(w) < 0 && !/^[A-Z]{2,8}$/.test(w); });
+    if (unknown.length >= 3 || (sample.match(/[\p{N}\p{S}]/gu) || []).length > fa * 2) return '';
+    return text.replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/^\* /gm, '• ').replace(/^---+\s*$/gm, '').trim();
+  }
+  function sourceFallback(src) {
+    var articles = src.filter(function (s) { return s.url.indexOf(DATA + 'laws/') === 0; });
+    return 'پاسخ قابل‌خواندن دریافت نشد.' + (articles.length ?
+      ' متن زیر از منابع بازیابی‌شده است، نه تحلیل پرونده. ارتباط و اعتبار آن را بررسی کنید.\n\n' +
+      articles.slice(0, 3).map(function (s) { return s.title + '\n' + s.text; }).join('\n\n') :
+      ' لطفاً پرسش را کوتاه‌تر بنویسید یا مدل دیگری را انتخاب کنید.');
+  }
+  var busy = false;
+  function setBusy(value) {
+    busy = value;
+    ui.model.disabled = ui.send.disabled = $('#models-reload').disabled = $('#chat-clear').disabled = value;
   }
   async function send(e) {
     e.preventDefault();
@@ -434,37 +471,54 @@
     if (!q || ui.send.disabled) return;
     if (pick === PUTER_PICK) { ui.status.textContent = 'یک مدل Puter انتخاب کنید، یا از مدل‌های «بدون ورود» استفاده کنید.'; return; }
     var isPuter = pick.indexOf('puter:') === 0, model = pick.replace(/^(kilo|puter):/, '');
+    setBusy(true);
     if (isPuter) {   // never trigger Puter's login from Enter: ask for an explicit click instead
-      var ok = false; try { ok = await puterReady(false); } catch (x) { ui.status.textContent = x.message; return; }
-      if (!ok) { ui.status.replaceChildren('برای مدل‌های Puter باید وارد شوید (پیامتان فرستاده نشد). ', puterButton()); return; }
+      var ok = false; try { ok = await puterReady(false); } catch (x) { setBusy(false); ui.status.textContent = x.message; return; }
+      if (!ok) { setBusy(false); ui.status.replaceChildren('برای مدل‌های Puter باید وارد شوید (پیامتان فرستاده نشد). ', puterButton()); return; }
     }
     ui.q.value = ''; addMsg('user', q); track('chat_send', { model: model });
     var bot = addMsg('bot typing', 'در حال خواندن پلاگین و یافتن متن قانون'), p = bot.firstChild;
-    ui.send.disabled = true;
-    var onText = function (t) { bot.classList.remove('typing'); p.textContent = t; ui.log.scrollTop = ui.log.scrollHeight; };
     try {
       var src = await retrieve(q); showSources(src); showPlugin();
-      p.textContent = 'در حال نوشتن پاسخ';
-      var messages = [{ role: 'system', content: pluginPrompt(src) }].concat(convo.slice(-8), [{ role: 'user', content: q }]), res;
-      if (isPuter) res = await puterChat(model, messages, onText);
-      else {
-        try { res = await kiloChat(model, messages, onText); } catch (x) {   // busy free model: retry once on the auto router
-          if (model === KILO_AUTO || !(x.status === 429 || x.status >= 500)) throw x;
-          p.textContent = 'این مدل شلوغ است؛ با انتخاب خودکار دوباره امتحان می‌شود…';
-          res = await kiloChat(KILO_AUTO, messages, onText);
+      p.textContent = 'در حال تهیه و بررسی پاسخ فارسی';
+      var messages = [{ role: 'system', content: pluginPrompt(src) }].concat(convo.slice(-6), [{ role: 'user', content: q }]);
+      var res, answer = '';
+      for (var attempt = 0; attempt < (isPuter ? 1 : 2); attempt++) {
+        var selected = model;
+        if (attempt) {
+          p.textContent = 'پاسخ اول قابل استفاده نبود؛ در حال تلاش دوباره';
+          var alternate = kiloList.find(function (m) { return /nemotron-3-ultra/.test(m.id) && m.id !== model; });
+          selected = model === KILO_AUTO && alternate ? alternate.id : KILO_AUTO;
+          messages = [messages[0], messages[messages.length - 1]];
         }
+        try {
+          res = isPuter ? await puterChat(selected, messages) : await kiloChat(selected, messages);
+        } catch (x) {
+          if (!isPuter && !attempt && (x.status === 429 || x.status >= 500)) continue;
+          throw x;
+        }
+        answer = readableReply(res.text, q);
+        if (answer) break;
       }
       bot.classList.remove('typing');
-      p.textContent = res.text || 'پاسخی دریافت نشد. مدل دیگری را امتحان کنید.';
+      if (!answer) {
+        p.textContent = sourceFallback(src);
+        ui.status.textContent = 'پاسخ نامعتبر وارد سابقهٔ مدل نشد. می‌توانید دوباره بپرسید.';
+        if (!ui.q.value) ui.q.value = q;
+        ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
+        return;
+      }
+      p.textContent = res.text = answer;
+      ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
       if (res.text) convo.push({ role: 'user', content: q }, { role: 'assistant', content: res.text });
       bot.append(el('small', { class: 'by', text: 'مدل: ' + res.model }));
       ui.status.textContent = src.length ? 'پاسخ آماده شد. پیش از استفاده، متن منابع را خودتان ببینید.' : 'منبعی پیدا نشد؛ به پاسخ بدون منبع اعتماد نکنید.';
     } catch (err) {
       bot.className = 'msg bot err';
-      p.textContent = 'خطا: ' + ((err && (err.message || (err.error && err.error.message))) || 'پاسخ دریافت نشد');
+      p.textContent = err.status === 429 ? errText(429) : 'پاسخ کامل دریافت نشد. اتصال را بررسی کنید یا مدل دیگری را امتحان کنید.';
       ui.status.textContent = 'درخواست ناموفق بود؛ پرسش در کادر برگشت تا دوباره بفرستید.';
       if (!ui.q.value) ui.q.value = q;
-    } finally { ui.send.disabled = false; ui.q.focus(); }
+    } finally { setBusy(false); ui.q.focus(); }
   }
   $('#chat-form').addEventListener('submit', send);
   ui.q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!ui.send.disabled) $('#chat-form').requestSubmit(); } });

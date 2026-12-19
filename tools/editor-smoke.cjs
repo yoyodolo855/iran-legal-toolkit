@@ -38,6 +38,26 @@ const assert = require('node:assert/strict');
     await page.waitForFunction(() => document.querySelector('.legal-paper').innerText.includes('قرارداد'));
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#e-docx')]);
     assert.match(download.suggestedFilename(), /sample.docx$/);
+    // Exercise the real plugin data and UI without submitting chat content to a provider.
+    const calls = [];
+    await page.route('**/gateway/chat/completions', route => {
+      calls.push(route.request().postDataJSON());
+      const content = calls.length === 2 ? 'در داوری داخلی مادهٔ ۴۸۹ را بررسی کنید.' : 'ابطال Anfشای Askهیته در一般 1234';
+      const data = JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] });
+      return route.fulfill({ contentType: 'text/event-stream', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'data: ' + data + '\n\ndata: [DONE]\n' });
+    });
+    await page.click('#t-chat');
+    await page.fill('#q', 'ابطال رای داوری چیست؟');
+    await page.click('#send');
+    await page.waitForFunction(() => document.querySelector('#log').innerText.includes('در داوری داخلی'));
+    assert.equal(calls.length, 2);
+    for (const n of ['۴۸۹', '۴۹۰', '۴۹۲']) assert(calls[0].messages[0].content.includes('مادهٔ ' + n));
+    await page.fill('#q', 'مهلت ابطال رأی داوری چیست؟');
+    await page.click('#send');
+    await page.waitForFunction(() => document.querySelector('#log').innerText.includes('متن زیر از منابع'));
+    assert.equal(calls.length, 4);
+    assert(!(await page.innerText('#log')).includes('Anf'));
+    assert(!JSON.stringify(calls).includes('Anf'));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });
