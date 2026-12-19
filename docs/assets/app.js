@@ -11,7 +11,7 @@
   /* ---------------- helpers ---------------- */
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('ilt:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem('ilt:' + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
+    set: function (k, v) { try { localStorage.setItem('ilt:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   };
   var toastTimer;
   function toast(msg) {
@@ -59,6 +59,66 @@
   var TABS = ['chat', 'calc', 'edit', 'get'];
   var tabs = TABS.map(function (k) { return $('#t-' + k); });
   var thumb = $('.seg-thumb'), lastTab = null;
+  var sunEditorInstance, starting;
+  function asset(name) {
+    return new Promise(function (resolve, reject) {
+      var url = 'assets/vendor/suneditor/' + name;
+      var tag = name.endsWith('.css') ? el('link', { rel: 'stylesheet', href: url }) : el('script', { src: url });
+      tag.onload = resolve;
+      tag.onerror = function () { tag.remove(); reject(new Error(name)); };
+      document.head.append(tag);
+    });
+  }
+  async function initSunEditor() {
+    if (starting || sunEditorInstance) return;
+    starting = true;
+    var host = el('div'), target = el('textarea');
+    try {
+      await Promise.all([asset('suneditor.min.css'), asset('suneditor.min.js'), asset('lang-fa.js')]);
+      var fallback = doc;
+      fallback.after(host);
+      host.append(target);
+      host.hidden = true;
+      var editor = window.SUNEDITOR.create(target, {
+        plugins: window.SUNEDITOR.plugins, lang: window.SUNEDITOR_LANG.fa,
+        textDirection: 'rtl', height: '58vh', minHeight: '360px',
+        value: fallback.innerHTML,
+        buttonList: [['undo', 'redo'], ['blockStyle', 'font', 'fontSize'],
+          ['bold', 'underline', 'italic', 'strike', 'fontColor', 'backgroundColor'],
+          ['align', 'list', 'outdent', 'indent', 'dir', 'lineHeight'],
+          ['link', 'image', 'table', 'finder', 'removeFormat', 'fullScreen']],
+        image: { createFileInput: true, createUrlInput: false, uploadUrl: '',
+          acceptedFormats: 'image/png,image/jpeg,image/gif,image/webp', uploadSingleSizeLimit: 5242880 },
+        events: {
+          onload: function () {
+            var surface = editor.$.frameContext.get('wysiwyg');
+            if (!surface) return;
+            host.hidden = false;
+            editor.$.html.set(fallback.innerHTML || '<p><br></p>');
+            doc = surface;
+            doc.dir = 'rtl';
+            doc.setAttribute('aria-label', 'متن سند');
+            doc.classList.add('legal-paper');
+            fallback.hidden = true;
+            fallback.replaceChildren();
+            $('#p-edit').classList.add('rich');
+            sunEditorInstance = editor;
+            setStatus('ویرایشگر فارسی آماده است');
+          },
+          onChange: function () { if (sunEditorInstance) autosave(); },
+          onImageUploadBefore: function (event) {
+            var info = event.info;
+            return !info.url && !!info.files.length && Array.from(info.files).every(function (file) {
+              return /^image\/(png|jpeg|gif|webp)$/.test(file.type) && file.size <= 5242880;
+            });
+          }
+        }
+      });
+    } catch (err) {
+      host.remove(); starting = false;
+      toast('ویرایشگر پیشرفته بارگیری نشد؛ ویرایش ساده فعال است');
+    }
+  }
   function selectTab(i, focus, push) {
     tabs.forEach(function (t, j) {
       var on = i === j;
@@ -70,6 +130,7 @@
     if (focus) tabs[i].focus();
     if (push !== false && location.hash !== '#' + TABS[i]) history.replaceState(null, '', '#' + TABS[i]);
     if (TABS[i] === 'chat' && !chatReady) initChat();
+    if (TABS[i] === 'edit') initSunEditor();
     if (lastTab !== TABS[i]) { lastTab = TABS[i]; pageView(TABS[i]); }
   }
   tabs.forEach(function (t, i) {
@@ -538,22 +599,59 @@
     return FAd.toFaDigits(w) + ' واژه · ' + FAd.toFaDigits(t.replace(/\s/g, '').length) + ' نویسه';
   }
   function setStatus(msg) { eStatus.textContent = (msg ? msg + ' · ' : '') + stats(); }
+  function replaceDocument(fragment) {
+    if (!sunEditorInstance) { doc.replaceChildren(fragment); return; }
+    var holder = el('div'); holder.append(fragment);
+    sunEditorInstance.$.html.set(holder.innerHTML || '<p><br></p>');
+  }
+  function flushDraft() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    var ok = store.set('doc', doc.innerHTML);
+    if (ok) store.set('docName', fileName);
+    setStatus(ok ? 'ذخیره شد در همین مرورگر' : 'ذخیره نشد؛ فضای مرورگر را بررسی کنید و خروجی بگیرید');
+  }
   function autosave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { store.set('doc', doc.innerHTML); setStatus('ذخیره شد در همین مرورگر'); }, 600);
+    saveTimer = setTimeout(flushDraft, 600);
   }
-  // keep only the structure the exporter understands
-  var ALLOWED = { P: 1, H1: 1, H2: 1, H3: 1, UL: 1, OL: 1, LI: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, BR: 1, DIV: 1 };
+  window.addEventListener('pagehide', flushDraft);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushDraft(); });
+  var ALLOWED = { A: 1, SPAN: 1, S: 1, STRIKE: 1, SUB: 1, SUP: 1, FIGURE: 1, FIGCAPTION: 1, BLOCKQUOTE: 1, HR: 1, H4: 1, H5: 1, H6: 1, P: 1, H1: 1, H2: 1, H3: 1, UL: 1, OL: 1, LI: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, BR: 1, DIV: 1, IMG: 1, TABLE: 1, TBODY: 1, THEAD: 1, TFOOT: 1, TR: 1, TD: 1, TH: 1 };
   function sanitize(root) {
     $$('*', root).reverse().forEach(function (n) {
-      if (!ALLOWED[n.tagName]) { if (/^(SCRIPT|STYLE|IFRAME|OBJECT|IMG|SVG|META|LINK)$/.test(n.tagName)) n.remove(); else n.replaceWith.apply(n, Array.prototype.slice.call(n.childNodes)); return; }
-      Array.prototype.slice.call(n.attributes).forEach(function (a) { n.removeAttribute(a.name); });
+      if (!ALLOWED[n.tagName]) { if (/^(SCRIPT|STYLE|IFRAME|OBJECT|SVG|META|LINK)$/.test(n.tagName)) n.remove(); else n.replaceWith.apply(n, Array.prototype.slice.call(n.childNodes)); return; }
+      if (n.tagName === 'IMG') {
+        var src = n.getAttribute('src') || '';
+        if (!/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(src) || src.length > 7 * 1024 * 1024) { n.remove(); return; }
+      }
+      Array.from(n.attributes).forEach(function (a) {
+        if (n.tagName === 'IMG' && /^(src|alt)$/.test(a.name)) return;
+        if (n.tagName === 'A' && a.name === 'href' && /^https?:\/\//i.test(a.value)) return;
+        if (/^(colspan|rowspan|width|height)$/.test(a.name) && /^\d{1,4}$/.test(a.value)) return;
+        if (a.name === 'dir' && /^(rtl|ltr)$/.test(a.value)) return;
+        if (a.name === 'class') {
+          n.className = a.value.split(/\s+/).filter(function (c) { return /^_?se[-_][\w-]+$/.test(c); }).join(' ');
+          return;
+        }
+        if (a.name === 'style') {
+          Array.from(n.style).forEach(function (key) {
+            if (!/^(color|background-color|font-(size|family|weight|style)|text-(align|decoration|indent)|line-height|direction|width|height|margin-(left|right)|padding-(left|right)|border(-color|-style|-width)?)$/.test(key)) n.style.removeProperty(key);
+          });
+          return;
+        }
+        n.removeAttribute(a.name);
+      });
     });
     return root;
   }
   doc.innerHTML = '';
   var saved = store.get('doc');
-  if (saved) { var tmp = document.createElement('div'); tmp.innerHTML = saved; doc.append.apply(doc, Array.prototype.slice.call(sanitize(tmp).childNodes)); }
+  if (typeof saved === 'string') {
+    var tmp = el('template'); tmp.innerHTML = saved;
+    doc.append(sanitize(tmp.content));
+  }
   setStatus(saved ? 'سند قبلی بازیابی شد' : '');
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* older browsers */ }
 
@@ -563,7 +661,15 @@
     b.addEventListener('click', function () { exec(b.dataset.cmd); });
   });
   $('#e-block').addEventListener('change', function (e) { exec('formatBlock', '<' + e.target.value + '>'); });
-  function insertZwnj() { doc.focus(); document.execCommand('insertText', false, '\u200c'); }
+  function insertZwnj() {
+    var target = doc, owner = document;
+    if (sunEditorInstance && sunEditorInstance.$ && sunEditorInstance.$.frameContext) {
+      target = sunEditorInstance.$.frameContext.get('wysiwyg'); owner = target.ownerDocument;
+    }
+    target.focus();
+    try { owner.execCommand('insertText', false, '\u200c'); } catch (e) { /* browser without editing commands */ }
+    autosave();
+  }
   $('[data-zwnj]').addEventListener('mousedown', function (e) { e.preventDefault(); });
   $('[data-zwnj]').addEventListener('click', insertZwnj);
   function syncTools() {
@@ -574,16 +680,29 @@
     $('#e-block').value = n && /^H[1-3]$/.test(n.tagName) ? n.tagName.toLowerCase() : 'p';
   }
   document.addEventListener('selectionchange', function () { if (doc.contains(document.activeElement) || document.activeElement === doc) syncTools(); });
-  doc.addEventListener('keydown', function (e) {
-    if (e.key === ' ' && e.shiftKey) { e.preventDefault(); insertZwnj(); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDocx(); }
+  var panel = $('#p-edit');
+  panel.addEventListener('keydown', function (e) {
+    if (!doc.contains(e.target)) return;
+    if (e.key === ' ' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); insertZwnj(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveDocx(); }
+  }, true);
+  panel.addEventListener('input', function (e) { if (doc.contains(e.target)) autosave(); }, true);
+  // Intercept before the rich editor can parse clipboard HTML or dragged URLs.
+  ['drop', 'paste'].forEach(function (type) {
+    panel.addEventListener(type, function (e) {
+      if (!doc.contains(e.target)) return;
+      e.preventDefault(); e.stopPropagation();
+      if (type === 'drop') { toast('برای درج تصویر از نوار ابزار استفاده کنید'); return; }
+      var text = e.clipboardData.getData('text/plain');
+      if (text) document.execCommand('insertText', false, text);
+    }, true);
   });
-  doc.addEventListener('input', autosave);
-  doc.addEventListener('paste', function (e) {
-    e.preventDefault();
-    var text = (e.clipboardData || window.clipboardData).getData('text/plain');
-    var html = text.split(/\r?\n/).map(function (l) { return '<p>' + (l.replace(/&/g, '&amp;').replace(/</g, '&lt;') || '<br>') + '</p>'; }).join('');
-    document.execCommand(text.indexOf('\n') < 0 ? 'insertText' : 'insertHTML', false, text.indexOf('\n') < 0 ? text : html);
+  $('#e-print').addEventListener('click', function () {
+    var paper = el('article', { id: 'print-document', dir: 'rtl' });
+    paper.innerHTML = doc.innerHTML;
+    document.body.append(paper);
+    window.print();
+    paper.remove();
   });
 
   // cleanup: each block's text nodes, rules applied per node so formatting survives
@@ -591,6 +710,7 @@
     var walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT), n, changed = 0, opts = { hashv: $('#e-hashv').checked };
     var nodes = []; while ((n = walker.nextNode())) nodes.push(n);
     nodes.forEach(function (t) { var v = FAd.cleanup(t.nodeValue, opts); if (v !== t.nodeValue) { t.nodeValue = v; changed++; } });
+    if (changed && sunEditorInstance) sunEditorInstance.$.history.push(false);
     autosave();
     setStatus(changed ? FAd.toFaDigits(changed) + ' بخش درست شد' : 'ایرادی پیدا نشد');
     toast(changed ? 'درست‌نویسی انجام شد' : 'متن ایراد آشکاری نداشت');
@@ -615,6 +735,12 @@
       if (n.nodeType === 3 || (n.nodeType === 1 && /^(B|STRONG|I|EM|U|BR|SPAN)$/.test(n.tagName))) { var w = document.createElement('span'); w.append(n.cloneNode(true)); runsOf(w, {}, loose); return; }
       if (n.nodeType !== 1) return;
       flush();
+      if (n.tagName === 'TABLE') {
+        Array.from(n.rows).forEach(function (row) {
+          blocks.push({ type: 'p', runs: [{ text: Array.from(row.cells, function (cell) { return cell.innerText; }).join(' | ') }] });
+        });
+        return;
+      }
       if (n.tagName === 'UL' || n.tagName === 'OL') { listId++; $$(':scope > li', n).forEach(function (li) { blocks.push({ type: 'li', list: n.tagName.toLowerCase(), listId: listId, runs: trimRuns(runsOf(li, {}, [])) }); }); return; }
       var type = /^H[1-3]$/.test(n.tagName) ? n.tagName.toLowerCase() : 'p';
       blocks.push({ type: type, runs: trimRuns(runsOf(n, {}, [])) });
@@ -645,11 +771,12 @@
       });
       if (!holder.childNodes.length) holder.append(el('br'));
     });
-    doc.replaceChildren(frag);
+    replaceDocument(frag);
   }
   function plainText() { return toBlocks().map(function (b) { return (b.type === 'li' ? (b.list === 'ol' ? '- ' : '• ') : '') + b.runs.map(function (r) { return r.text; }).join(''); }).join('\n'); }
   function baseName() { return String(fileName || 'سند').replace(/\.(docx|txt|md)$/i, '').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) || 'سند'; }
   function saveDocx() {
+    if (doc.querySelector('img,table,a,[style],s,sub,sup') && !confirm('تصاویر و قالب‌بندی پیشرفته در ورد حفظ نمی‌شوند و جدول به متن تبدیل می‌شود. برای حفظ ظاهر، چاپ را انتخاب کنید. ادامه می‌دهید؟')) return;
     var blocks = toBlocks();
     if (!blocks.some(function (b) { return b.runs.length; })) { toast('سند خالی است'); return; }
     download(DOCX.build(blocks, baseName()), baseName() + '.docx'); setStatus('فایل ورد ساخته شد');
@@ -663,18 +790,20 @@
     });
   });
   $('#e-new').addEventListener('click', function () {
-    if (doc.innerText.trim() && !confirm('سند فعلی پاک شود؟ پیش از آن می‌توانید فایل ورد آن را بگیرید.')) return;
-    doc.replaceChildren(); fileName = 'سند'; store.set('docName', fileName); autosave(); doc.focus();
+    if ((doc.innerText.trim() || doc.querySelector('img,table')) && !confirm('سند فعلی پاک شود؟ پیش از آن می‌توانید فایل ورد آن را بگیرید.')) return;
+    replaceDocument(document.createDocumentFragment()); fileName = 'سند'; autosave(); doc.focus();
   });
   $('#e-open').addEventListener('change', async function (e) {
     var f = e.target.files && e.target.files[0]; e.target.value = '';
     if (!f) return;
     if (f.size > 15 * 1024 * 1024) { toast('فایل بزرگ‌تر از ۱۵ مگابایت است'); return; }
+    if ((doc.innerText.trim() || doc.querySelector('img,table')) && !confirm('سند فعلی با فایل جدید جایگزین شود؟')) return;
+    if (/\.docx$/i.test(f.name) && !confirm('فقط متن و قالب‌های پایه وارد می‌شوند؛ تصویر و ساختار جدول منتقل نمی‌شود. ادامه می‌دهید؟')) return;
     setStatus('در حال باز کردن…');
     try {
       if (/\.docx$/i.test(f.name)) fromBlocks(await DOCX.read(await f.arrayBuffer()));
       else { var text = await f.text(); fromBlocks(text.replace(/^\ufeff/, '').split(/\r?\n/).map(function (l) { var h = /^(#{1,3})\s+(.*)$/.exec(l); return h ? { type: 'h' + h[1].length, runs: [{ text: h[2] }] } : { type: 'p', runs: l ? [{ text: l }] : [] }; })); }
-      fileName = f.name; store.set('docName', fileName); autosave();
+      fileName = f.name; autosave();
       setStatus('«' + f.name + '» باز شد'); toast('فایل باز شد');
     } catch (err) { setStatus(''); toast(err.message || 'باز کردن فایل ناموفق بود'); }
   });

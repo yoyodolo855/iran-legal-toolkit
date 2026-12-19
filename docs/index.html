@@ -39,6 +39,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
 <link rel="stylesheet" href="assets/app.css">
+<!-- SunEditor 3.4.3 is self-hosted and loaded only when the editor tab is opened. -->
 </head>
 <body>
 <a class="skip" href="#main">رفتن به محتوا</a>
@@ -178,7 +179,7 @@
 <section class="panel" id="p-edit" role="tabpanel" aria-labelledby="t-edit" hidden>
   <div class="intro">
     <h1>ویرایشگر متن حقوقی.</h1>
-    <p>فایل ورد را باز کنید یا متن را بنویسید، با یک دکمه نیم‌فاصله، ی و ک عربی، اعداد و نشانه‌گذاری را درست کنید و خروجی راست‌به‌چپ ورد بگیرید. همه‌چیز در مرورگر خودتان انجام می‌شود.</p>
+    <p>فایل ورد را باز کنید یا متن را بنویسید؛ ابزارهای قالب‌بندی حرفه‌ای فارسی، واگرد و ازنو، فهرست، جدول، لینک، تصویر محلی، چاپ و خروجی راست‌به‌چپ را در اختیار دارید. SunEditor فقط هنگام ورود به این تب و از فایل‌های محلی پروژه بارگیری می‌شود.</p>
   </div>
 
   <div class="editor card">
@@ -189,6 +190,7 @@
           <span>باز کردن ورد</span>
           <input type="file" id="e-open" accept=".docx,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
         </label>
+        <button class="btn ghost" type="button" id="e-print">چاپ / PDF</button>
         <button class="btn ghost" type="button" id="e-new">سند تازه</button>
       </div>
       <div class="grp" aria-label="قالب">
@@ -234,7 +236,7 @@
       </div>
     </div>
   </div>
-  <p class="fine">قواعد درست‌نویسی برگرفته از <a href="https://github.com/ali2000hos/persian-writing" rel="noopener" target="_blank">Persian Writing</a> (مجوز MIT) است و فقط تغییرهای مطمئن را اعمال می‌کند. متن شما جایی فرستاده نمی‌شود و فقط در حافظهٔ همین مرورگر می‌ماند. فایل ورد خروجی ساده است: عنوان، متن، فهرست، پررنگ، کج و زیرخط؛ جدول و تصویر فایل اصلی منتقل نمی‌شود.</p>
+  <p class="fine">قواعد درست‌نویسی برگرفته از <a href="https://github.com/ali2000hos/persian-writing" rel="noopener" target="_blank">Persian Writing</a> (مجوز MIT) است و فقط تغییرهای مطمئن را اعمال می‌کند. متن و تصویرهای محلی شما به سرویس خارجی فرستاده نمی‌شوند و در حافظهٔ همین مرورگر نگهداری می‌شوند؛ فضای ذخیره‌سازی مرورگر محدود است. خروجی DOCX فعلی برای عنوان، متن، فهرست، پررنگ، کج و زیرخط مناسب است و انتقال کامل جدول و تصویر را تضمین نمی‌کند؛ برای سندهای پیچیده از چاپ یا PDF استفاده کنید.</p>
 </section>
 
 <!-- ===================== ۴. دانلود پلاگین ===================== -->

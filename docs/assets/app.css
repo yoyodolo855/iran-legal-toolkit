@@ -205,3 +205,14 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .seo h2{font-size:17px;color:var(--ink);margin:18px 0 6px}
 .seo dt{font-weight:600;color:var(--ink);margin-top:10px}
 .seo dd{margin:2px 0 0}
+#p-edit.rich [data-cmd],#p-edit.rich #e-block,#print-document{display:none}
+#p-edit.rich .tools{position:static}
+#p-edit .legal-paper{max-width:210mm;margin:auto;padding:clamp(16px,5vw,58px);font:16px/2 Vazirmatn,Tahoma,sans-serif;color:#202633;background:white;box-shadow:0 2px 16px #132b491a}
+#p-edit .legal-paper img,#print-document img{max-width:100%}
+@media print{
+  body:has(#print-document)>:not(#print-document){display:none!important}
+  #print-document{display:block!important;background:white;color:black;font:12pt/1.8 Vazirmatn,Tahoma,sans-serif;overflow-wrap:anywhere}
+  #print-document table{border-collapse:collapse;max-width:100%}
+  #print-document :is(td,th){border:1px solid;padding:4pt}
+  #print-document tr{break-inside:avoid}
+}
