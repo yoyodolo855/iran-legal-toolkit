@@ -3,6 +3,8 @@
  * No dependencies. Writer: store-only ZIP + WordprocessingML with w:bidi / w:rtl.
  * Reader: ZIP (stored or deflate via DecompressionStream) -> paragraphs and runs.
  * Block model: {type:'p'|'h1'|'h2'|'h3'|'li', list:'ol'|'ul', listId:number, runs:[{text,b,i,u}]}
+ * Export also accepts {type:'image',src,alt} as block or run (PNG/JPEG/GIF data URI),
+ * and {type:'table',rows:[[{runs,header}]]}. Unsupported images use alt text.
  */
 (function (root) {
   'use strict';
@@ -38,7 +40,7 @@
   }
 
   /* ---------------- writer ---------------- */
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function esc(s) { return String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
   var FONT = 'Vazirmatn';
 
@@ -50,8 +52,76 @@
     }).join('');
   }
 
+  // Inspect raster headers locally. Never resolve a URL or use caller-supplied paths.
+  function dimensions(kind, data) {
+    var v = new DataView(data.buffer), n = data.length;
+    if (kind === 'png') {
+      if (n >= 57 && v.getUint32(0) === 0x89504e47 && v.getUint32(4) === 0x0d0a1a0a &&
+          v.getUint32(8) === 13 && v.getUint32(12) === 0x49484452 && v.getUint32(n - 8) === 0x49454e44 &&
+          crc32(data.subarray(12, 29)) === v.getUint32(29)) return [v.getUint32(16), v.getUint32(20)];
+    } else if (kind === 'gif') {
+      if (n >= 26 && v.getUint32(0) === 0x47494638 && (data[4] === 55 || data[4] === 57) &&
+          data[5] === 97 && data[n - 1] === 59) return [v.getUint16(6, true), v.getUint16(8, true)];
+    } else if (n >= 16 && v.getUint16(0) === 0xffd8 && v.getUint16(n - 2) === 0xffd9) {
+      // JPEG segment lengths include the length field, but not the marker.
+      for (var p = 2; p + 4 <= n && data[p] === 255;) {
+        while (data[p] === 255) p++;
+        var marker = data[p++];
+        if (p + 2 > n || marker === 0xda) break;
+        var len = v.getUint16(p);
+        if (len < 2 || p + len > n - 2) break;
+        if (marker >= 0xc0 && marker <= 0xc2 && len >= 11) return [v.getUint16(p + 5), v.getUint16(p + 3)];
+        p += len;
+      }
+    }
+  }
+
+  function raster(src, remaining) {
+    var limit = Math.min(remaining, 5 * 1024 * 1024);
+    if (typeof src !== 'string' || src.length > Math.ceil(limit / 3) * 4 + 24) return;
+    var match = /^data:image\/(png|jpeg|gif);base64,/i.exec(src);
+    if (!match) return;
+    var payload = src.slice(match[0].length), kind = match[1].toLowerCase();
+    if (!payload || payload.length % 4 || /[^A-Za-z0-9+/=]/.test(payload)) return;
+    try {
+      var raw = atob(payload);
+      if (raw.length > limit || btoa(raw) !== payload) return;
+      var bytes = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      var size = dimensions(kind, bytes);
+      if (size && size[0] && size[1] && size[0] <= 16384 && size[1] <= 16384 && size[0] * size[1] <= 32000000)
+        return { kind: kind, data: bytes, width: size[0], height: size[1] };
+    } catch (_) { return; }
+  }
+
+  var drawingNS = 'http://schemas.openxmlformats.org/drawingml/2006/';
+  var pageWidth = 9298; // printable width in twips
+  function drawing(img, id, alt, width) {
+    var scale = Math.min(9525, width * 635 / img.width, 13958 * 635 / img.height);
+    var extent = ' cx="' + Math.max(1, Math.round(img.width * scale)) + '" cy="' + Math.max(1, Math.round(img.height * scale)) + '"/>';
+    var props = ' id="' + id + '" name="Image ' + id + '" descr="' + esc(alt || '') + '"/>';
+    return '<w:r><w:rPr><w:rtl/></w:rPr><w:drawing><wp:inline xmlns:wp="' + drawingNS + 'wordprocessingDrawing" xmlns:a="' + drawingNS + 'main" xmlns:pic="' + drawingNS + 'picture">' +
+      '<wp:extent' + extent + '<wp:docPr' + props + '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
+      '<a:graphic><a:graphicData uri="' + drawingNS + 'picture"><pic:pic><pic:nvPicPr><pic:cNvPr' + props + '<pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="rId' + (id + 3) + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext' + extent + '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+      '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  }
+
   function build(blocks, title) {
-    var lists = [], body = blocks.map(function (b) {
+    var lists = [], media = [], types = {}, rels = '', remaining = 20 * 1024 * 1024;
+    function inline(r, width) {
+      if (r.type !== 'image' && r.type !== 'img' && r.src == null) return r.text ? run(r) : '';
+      var img = media.length < 256 && raster(r.src, remaining);
+      if (!img) return run(Object.assign({}, r, { text: r.alt || r.text || '[تصویر]' }));
+      remaining -= img.data.length;
+      var id = media.length + 1, target = 'media/image' + id + '.' + img.kind;
+      media.push({ name: 'word/' + target, data: img.data });
+      types[img.kind] = '<Default Extension="' + img.kind + '" ContentType="image/' + img.kind + '"/>';
+      rels += '<Relationship Id="rId' + (id + 3) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + target + '"/>';
+      return drawing(img, id, r.alt, width);
+    }
+    function paragraph(b, width) {
       var pPr = '<w:bidi/>', style = { h1: 'Title', h2: 'Heading1', h3: 'Heading2' }[b.type];
       if (style) pPr = '<w:pStyle w:val="' + style + '"/>' + pPr;
       if (b.type === 'li') {
@@ -59,8 +129,35 @@
         if (num < 0) { lists.push(key); num = lists.length - 1; }
         pPr = '<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="' + (num + 1) + '"/></w:numPr>' + '<w:bidi/>';
       }
-      var runs = (b.runs || []).filter(function (r) { return r.text; }).map(run).join('');
+      var runs = (b.runs || []).map(function (r) { return inline(r, width); }).join('');
       return '<w:p><w:pPr>' + pPr + '</w:pPr>' + runs + '</w:p>';
+    }
+    function table(b) {
+      var rows = (b.rows || []).map(function (row) { return Array.isArray(row) ? row : row.cells || []; });
+      var cols = rows.reduce(function (n, row) { return Math.max(n, row.length); }, 0);
+      if (!cols) return paragraph(b, pageWidth);
+      var width = Math.floor(pageWidth / cols);
+      var borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (side) {
+        return '<w:' + side + ' w:val="single" w:sz="4" w:color="808080"/>';
+      }).join('');
+      return '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>' + borders +
+        '</w:tblBorders></w:tblPr><w:tblGrid>' + ('<w:gridCol w:w="' + width + '"/>').repeat(cols) + '</w:tblGrid>' +
+        rows.map(function (row) {
+          var cells = '';
+          for (var i = 0; i < cols; i++) {
+            var cell = row[i] || {}, header = cell.header || cell.th;
+            var runs = Array.isArray(cell) ? cell : cell.runs || [typeof cell === 'string' ? { text: cell } : cell];
+            if (header) runs = runs.map(function (r) { return Object.assign({}, r, { b: true }); });
+            cells += '<w:tc><w:tcPr><w:tcW w:w="' + width + '" w:type="dxa"/></w:tcPr>' +
+              paragraph({ type: 'p', runs: runs }, Math.max(1, width - 216)) + '</w:tc>';
+          }
+          return '<w:tr>' + cells + '</w:tr>';
+        }).join('') + '</w:tbl>';
+    }
+    var body = blocks.map(function (b) {
+      if (b.type === 'table') return table(b);
+      if (b.type === 'image' || b.type === 'img') return paragraph({ runs: [b] }, pageWidth);
+      return paragraph(b, pageWidth);
     }).join('');
     var sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="709" w:footer="709" w:gutter="0"/><w:bidi/></w:sectPr>';
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + NS + '><w:body>' + (body || '<w:p><w:pPr><w:bidi/></w:pPr></w:p>') + sect + '</w:body></w:document>';
@@ -91,15 +188,15 @@
     var core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + esc(title || '') + '</dc:title><dc:language>fa-IR</dc:language><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified></cp:coreProperties>';
 
     return zip([
-      { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>' },
+      { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + Object.values(types).join('') + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>' },
       { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>' },
       { name: 'docProps/core.xml', data: core },
-      { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>' },
+      { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' + rels + '</Relationships>' },
       { name: 'word/document.xml', data: doc },
       { name: 'word/styles.xml', data: styles },
       { name: 'word/numbering.xml', data: numbering },
       { name: 'word/settings.xml', data: settings }
-    ]);
+    ].concat(media));
   }
 
   /* ---------------- reader ---------------- */

@@ -36,8 +36,26 @@ const assert = require('node:assert/strict');
     page.on('dialog', dialog => dialog.accept());
     await page.setInputFiles('#e-open', { name: 'sample.txt', mimeType: 'text/plain', buffer: Buffer.from('قرارداد') });
     await page.waitForFunction(() => document.querySelector('.legal-paper').innerText.includes('قرارداد'));
+    await paper.evaluate(node => {
+      const table = document.createElement('table');
+      table.insertRow().insertCell().textContent = 'ستون';
+      const img = document.createElement('img');
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      node.append(table,img);
+    });
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#e-docx')]);
     assert.match(download.suggestedFilename(), /sample.docx$/);
+    const bytes = require('node:fs').readFileSync(await download.path());
+    assert(bytes.includes('<w:tbl>') && bytes.includes('word/media/image1.gif'));
+    const book = page.locator('#casebook');
+    await book.getByText(/فعال‌سازی دفتر محلی/).click();
+    await book.locator('input').fill('پرونده آزمایشی');
+    await book.getByText('ایجاد پرونده').click();
+    await book.locator('textarea').fill('متن آزمایش محلی');
+    await book.getByText('ذخیره در پرونده').click();
+    await book.locator('summary').filter({hasText:'متن آزمایش محلی'}).click({timeout:5000});
+    await book.getByText('متن آزمایش محلی',{exact:true}).waitFor({timeout:5000});
+    await book.getByText(/بستن و پنهان/).click();
     // Exercise the real plugin data and UI without submitting chat content to a provider.
     const calls = [];
     await page.route('**/gateway/chat/completions', route => {

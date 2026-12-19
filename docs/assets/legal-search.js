@@ -19,7 +19,9 @@
     'شکایت شکواییه', 'رای ارا', 'حبس زندان', 'سرقت دزدی',
     'اموال مال', 'اشخاص شخص', 'شروط شرط', 'عقد عقود قرارداد توافق',
     'تعهدات تعهد', 'منافع منفعت', 'وظایف وظیفه', 'هزینه مخارج',
-    'اسیب خسارت زیان ضرر', 'پایان خاتمه انقضا', 'اغاز شروع',
+    'اسیب خسارت زیان ضرر', 'پایان خاتمه انقضا انقضاء', 'اغاز شروع',
+    'سال سالانه', 'ضروری لازم', 'مجبور اکراه',
+    'شنود استراقسمع', 'پیش قبل', 'استرداد مسترد',
     'دستگیری بازداشت', 'مکالمه مکالمات', 'امضا امضاء', 'دعوای دعاوی دعوی دعوا'
   ]) {
     const terms = group.split(' ');
@@ -28,14 +30,23 @@
   const stop = new Set(('و یا از به با در که را این ان برای است می ها های هایی قانون ماده مواد چه چگونه دارد ' +
     'ایا چرا چطور کجا کیست چیست کدام چند اگر من وقتی توانم شود کند توان').split(' '));
 
+  // Limit suffix removal to known nouns rather than stemming arbitrary words.
+  const nouns = new Set(('شخص مخارج هزینه قیمت مبلغ طلب بدهی سند قرارداد دادخواست ' +
+    'شکایت درخواست پرونده وکیل موکل تلفن مهریه').split(' '));
+
   // Match attached Persian plurals like their spaced and ZWNJ forms.
   function canonical(term) {
     const base = term.replace(/^(\p{Script=Arabic}{3,}?)ها(?:یی|ی)?$/u, '$1');
+    const stem = base.replace(/(?:مان|تان|شان|م|ت|ش|ی)$/, '');
+    if (nouns.has(stem)) return synonyms.get(stem) || stem;
     return synonyms.get(base) || base;
   }
 
   function tokens(value) {
-    const s = normalize(value).replace(/اجاره (دهنده|گیرنده)/g, 'اجاره$1')
+    const s = normalize(value).replace(/[%٪]/g, ' درصد ')
+      .replace(/اجاره (دهنده|گیرنده)/g, 'اجاره$1')
+      .replace(/(^|[^\p{L}\p{N}])استراق سمع(?![\p{L}\p{N}])/gu, '$1استراقسمع')
+      .replace(/(^|[^\p{L}\p{N}])پس (?:بگیر(?:م|ی|د|یم|ید|ند)?|گرفت(?:م|ی|یم|ید|ند|ن)?)(?![\p{L}\p{N}])/gu, '$1استرداد')
       .replace(/اجرت المثل/g, 'اجرتالمثل').replace(/حق الوکاله/g, 'حقالوکاله');
     return (s.match(/[\p{L}\p{N}]+/gu) || []).filter(t => !stop.has(t))
       .map(canonical);

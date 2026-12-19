@@ -58,15 +58,56 @@
     }
   }
 
+  // Match explicit labels, never bare numbers, dates or collection ranges.
+  function decisions(text, visit) {
+    const ruling = /(?:^|[^آ-ی\d])ر[اأ]ی (?:وحدت رویه ?(?:شماره ?)?|شماره ?(?=\d{1,6} وحدت رویه))[:：-]? ?\(?(\d{1,6})(?![\dآ-ی]| ?[\/⁄∕]|[.-]\d)/g;
+    const opinion = /(?:^|[^آ-ی\d])(?:نظریه(?: مشورتی)?|نظر مشورتی) ?(?:شماره ?)?[:：-]? ?\(?(\d{1,2} ?\/ ?\d{4} ?\/ ?\d{1,8})(?![\dآ-ی]| ?\/|[.-]\d)/g;
+    for (const match of text.matchAll(ruling)) visit('رأی وحدت رویه ' + match[1]);
+    for (const match of text.matchAll(opinion)) visit('نظریه مشورتی ' + match[1].replace(/ /g, ''));
+  }
+
+  function checkQuotes(text, passages, warnings) {
+    const quotes = /«([^«»]+)»|“([^“”]+)”|"([^"]+)"/g;
+    for (const match of text.matchAll(quotes)) {
+      if (warnings.size >= 20) break;
+      const quote = (match[1] || match[2] || match[3]).trim();
+      // Ignore short terms and titles. Don't stitch excerpts or accept fuzzy matches.
+      if (quote.length < 24 || quote.split(' ').length < 4) continue;
+      const ref = /^ ?\[(\d+)\]/.exec(text.slice(match.index + match[0].length));
+      const candidates = ref ? [passages[Number(ref[1]) - 1]] : passages;
+      const exact = candidates.some(body => {
+        if (!body) return false;
+        // A substring ending in e.g. 12 must not match 120.
+        const word = /[\p{L}\p{N}]/u;
+        for (let i = body.indexOf(quote); i >= 0; i = body.indexOf(quote, i + 1)) {
+          if (word.test(quote[0]) && word.test(body.charAt(i - 1))) continue;
+          if (word.test(quote.at(-1)) && word.test(body.charAt(i + quote.length))) continue;
+          return true;
+        }
+        return false;
+      });
+      if (!exact) {
+        const preview = quote.length > 64 ? quote.slice(0, 64) + '…' : quote;
+        warnings.add('نقل‌قول «' + preview + '» در متن بازیابی‌شده' + (ref ? ' [' + ref[1] + ']' : '') +
+          ' عیناً پیدا نشد؛ ممکن است متن ناقص یا حاصل OCR باشد. با اصل منبع تطبیق دهید.');
+      }
+    }
+  }
+
   // Presence in the retrieved set only, not support for an interpretation.
   window.citationReport = function (answer, src) {
     const found = new Set();
+    const passages = [];
     function record(label, law) {
       found.add(label);
       if (law) found.add(label + ' ' + law);
     }
     for (const source of Array.isArray(src) ? src.slice(0, 64) : []) {
       const title = normalize(source?.title, 512);
+      const body = normalize(source?.text, 16000);
+      passages.push(body);
+      // Only the item label identifies the decision; the body can cite others.
+      decisions(title.replace(/\d+ (?:تا|–|-) \d+/g, '…'), record);
       const law = lawName(title);
       // A cross-reference in an individual article is not a retrieved article.
       let numbered = false;
@@ -74,16 +115,20 @@
         numbered = true;
         record(label, name);
       });
-      if (!numbered) scan(normalize(source?.text, 16000), law, record);
+      if (!numbered) scan(body, law, record);
     }
     const warnings = new Set();
-    scan(normalize(answer, 32000), '', (label, law) => {
+    const text = normalize(answer, 32000);
+    function check(label, law) {
       const key = law ? label + ' ' + law : label;
       if (!found.has(key) && warnings.size < 20) {
         const display = key.replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
         warnings.add('ارجاع به «' + display + '» در منابع بازیابی‌شده پیدا نشد.');
       }
-    });
+    }
+    scan(text, '', check);
+    decisions(text, check);
+    checkQuotes(text, passages, warnings);
     return [...warnings];
   };
 })();

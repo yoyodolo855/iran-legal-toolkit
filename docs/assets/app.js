@@ -320,6 +320,9 @@
     bot.append(el('div', { class: 'reply-tools' }, [action('کپی', async function () {
       try { await navigator.clipboard.writeText(answer); toast('کپی شد'); }
       catch (_) { toast('برای کپی، متن را انتخاب کنید.'); }
+    }), action('دریافت Word', function () {
+      var parts = answer.split('\n').map(function (line) { return {type:'p',runs:[{text:line}]}; });
+      download(DOCX.build(parts, 'پاسخ بررسی‌نشده'), 'پاسخ.docx');
     }), action('انتقال به ویرایشگر', function () {
       if (busy || !confirm('متن پاسخ جایگزین سند و پیش‌نویس فعلی شود؟ ابتدا از سند قبلی خروجی بگیرید.')) return;
       var frag = document.createDocumentFragment();
@@ -346,18 +349,23 @@
     });
     bot.prepend(panel);
   }
-  function compare(bot, q, selected, resolved, worker) {
+  function compare(bot, q, selected, resolved, worker, src) {
     var button = action('مقایسه بدون پلاگین · یک درخواست دیگر', async function () {
       if (busy) return;
       setBusy(true); button.disabled = true;
       var box = el('div', { class: 'trace baseline', text: 'در انتظار پاسخ بدون پلاگین…' });
       button.after(box); box.scrollIntoView({ block: 'nearest' });
       try {
+        var began = performance.now();
         var result = await (worker ? window.Lab.chat : kiloChat)(selected, [{ role: 'user', content: q }]);
         var text = readableReply(result.text, q);
         box.replaceChildren(el('strong', { text: 'بدون پلاگین · ' + result.model }),
           el('p', { text: text || 'پاسخ مقایسه خوانا نبود.' }),
           el('small', { text: resolved !== result.model ? 'مدل تغییر کرده است؛ مقایسه مستقیم نیست.' : 'مدل و خروجی ممکن است بین دو درخواست تغییر کنند.' }));
+        if (text) {
+          box.append(el('small',{text:'زمان پاسخ مستقل: ' + Math.round(performance.now()-began).toLocaleString('fa-IR') + ' میلی‌ثانیه · تطبیق پس از پاسخ با منابع درخواست اول؛ منابع به این مدل ارسال نشدند.'}));
+          window.citationReport(text,src).forEach(function (warning) { box.append(el('p',{class:'warn',text:warning})); });
+        }
       } catch (_) { box.textContent = 'دریافت پاسخ مقایسه ممکن نشد.'; }
       finally { setBusy(false); box.scrollIntoView({ block: 'start' }); }
     });
@@ -617,9 +625,9 @@
       }
       p.textContent = res.text = answer;
       trace(bot, src, answer);
-      bot.firstChild.append(el('p', { text: timing + ' · ' + metric }));
+      bot.firstChild.append(el('p', { text: timing + ' · ' + metric + ' · نسخهٔ بانک: ' + manifest.version + ' · درخواست: ' + model + ' · تلاش: ' + (attempt+1).toLocaleString('fa-IR') + ' · پاسخ: ' + Math.round(performance.now()-sent).toLocaleString('fa-IR') + ' میلی‌ثانیه' }));
       bot.insertBefore(el('strong', { text: 'پاسخ با پلاگین' }), p);
-      if (!isPuter && !convo.length && !instruction) compare(bot, q, selected, res.model, isWorker);
+      if (!isPuter && !convo.length && !instruction) compare(bot, q, selected, res.model, isWorker, src);
       answerTools(bot, answer);
       ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
       if (res.text) convo.push({ role: 'user', content: q }, { role: 'assistant', content: res.text });
@@ -893,6 +901,7 @@
     Array.prototype.forEach.call(node.childNodes, function (c) {
       if (c.nodeType === 3) { if (c.nodeValue) out.push({ text: c.nodeValue.replace(/\s*\n\s*/g, ' '), b: fmt.b, i: fmt.i, u: fmt.u }); return; }
       if (c.nodeType !== 1) return;
+      if (c.tagName === 'IMG') { out.push({ type: 'image', src: c.getAttribute('src') || '', alt: c.alt || 'تصویر' }); return; }
       if (c.tagName === 'BR') { out.push({ text: '\n', b: fmt.b, i: fmt.i, u: fmt.u }); return; }
       var cs = c.style || {};
       runsOf(c, { b: fmt.b || /^(B|STRONG)$/.test(c.tagName) || cs.fontWeight === 'bold' || Number(cs.fontWeight) >= 600, i: fmt.i || /^(I|EM)$/.test(c.tagName) || cs.fontStyle === 'italic', u: fmt.u || c.tagName === 'U' || /underline/.test(cs.textDecoration || '') }, out);
@@ -907,10 +916,19 @@
       if (n.nodeType === 3 || (n.nodeType === 1 && /^(B|STRONG|I|EM|U|BR|SPAN)$/.test(n.tagName))) { var w = document.createElement('span'); w.append(n.cloneNode(true)); runsOf(w, {}, loose); return; }
       if (n.nodeType !== 1) return;
       flush();
+      if (n.tagName === 'IMG') { blocks.push({type:'image', src:n.getAttribute('src') || '', alt:n.alt || 'تصویر'}); return; }
       if (n.tagName === 'TABLE') {
-        Array.from(n.rows).forEach(function (row) {
-          blocks.push({ type: 'p', runs: [{ text: Array.from(row.cells, function (cell) { return cell.innerText; }).join(' | ') }] });
-        });
+        blocks.push({type:'table', rows:Array.from(n.rows, function (row) {
+          return Array.from(row.cells, function (cell) {
+            var runs = [];
+            Array.from(cell.childNodes).forEach(function (part) {
+              if (runs.length && /^(P|DIV)$/.test(part.nodeName)) runs.push({text:'\n'});
+              var holder = document.createElement('span'); holder.append(part.cloneNode(true));
+              runsOf(holder, {}, runs);
+            });
+            return {header:cell.tagName==='TH', runs:trimRuns(runs)};
+          });
+        })});
         return;
       }
       if (n.tagName === 'UL' || n.tagName === 'OL') { listId++; $$(':scope > li', n).forEach(function (li) { blocks.push({ type: 'li', list: n.tagName.toLowerCase(), listId: listId, runs: trimRuns(runsOf(li, {}, [])) }); }); return; }
@@ -945,12 +963,19 @@
     });
     replaceDocument(frag);
   }
-  function plainText() { return toBlocks().map(function (b) { return (b.type === 'li' ? (b.list === 'ol' ? '- ' : '• ') : '') + b.runs.map(function (r) { return r.text; }).join(''); }).join('\n'); }
+  function plainText() {
+    function text(b) { return b.runs.map(function (r) { return r.text || r.alt || ''; }).join(''); }
+    return toBlocks().map(function (b) {
+      if (b.type === 'table') return b.rows.map(function (row) { return row.map(text).join(' | '); }).join('\n');
+      if (b.type === 'image') return b.alt;
+      return (b.type === 'li' ? (b.list === 'ol' ? '- ' : '• ') : '') + text(b);
+    }).join('\n');
+  }
   function baseName() { return String(fileName || 'سند').replace(/\.(docx|txt|md)$/i, '').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) || 'سند'; }
   function saveDocx() {
     if (doc.querySelector('img,table,a,[style],s,sub,sup') && !confirm('تصاویر و قالب‌بندی پیشرفته در ورد حفظ نمی‌شوند و جدول به متن تبدیل می‌شود. برای حفظ ظاهر، چاپ را انتخاب کنید. ادامه می‌دهید؟')) return;
     var blocks = toBlocks();
-    if (!blocks.some(function (b) { return b.runs.length; })) { toast('سند خالی است'); return; }
+    if (!blocks.some(function (b) { return b.type === 'table' || b.type === 'image' || b.runs.length; })) { toast('سند خالی است'); return; }
     download(DOCX.build(blocks, baseName()), baseName() + '.docx'); setStatus('فایل ورد ساخته شد');
   }
   $('#e-docx').addEventListener('click', saveDocx);

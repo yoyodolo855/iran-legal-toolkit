@@ -65,6 +65,15 @@ async function main() {
   }
   assert.deepEqual(rank(samples, ['اسناد', 'رسمی']), [samples[1]]);
   assert.deepEqual(rank(samples, 'سند'), [samples[1]]);
+  const forms = [['A', 'استرداد سند'], ['B', 'مخارج ضروری'], ['C', 'نرخ ۱۲٪'],
+    ['D', 'استراق سمع'], ['E', 'انقضاء'], ['F', 'شکایت']];
+  for (const [q, index] of [['سندشان', 0], ['پس‌گرفتیم', 0], ['پس بگیرید', 0],
+    ['هزینه لازم', 1], ['درصد', 2], ['شنود', 3], ['پایان', 4], ['شکایتم', 5]]) {
+    assert.deepEqual(rank(forms, q), [forms[index]], q);
+  }
+  assert.deepEqual(rank(forms, 'سندیت'), []);
+  assert.deepEqual(rank(forms, 'پس نگرفتیم'), []);
+  assert.deepEqual(rank(forms, 'غیرضروری'), []);
   assert.deepEqual(rank(samples, 'آیا چگونه می‌شود؟'), []);
   assert.deepEqual(rank([['A', 'مجاز'], ['B', 'غیرمجاز']], 'غیرمجاز'), [['B', 'غیرمجاز']]);
   const corpus = ['سند '.repeat(1) + 'متن '.repeat(80), 'سند', 'سند سند', 'سند', 'رهن سند'].map((t,i) => [i,t]);

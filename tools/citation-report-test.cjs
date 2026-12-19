@@ -27,4 +27,26 @@ assert.equal(check('ماده ۱۰\nماده ۱۲').length, 1);
 assert.deepEqual(report(null, null), []);
 assert.equal(report('ماده ۹', []).length, 1);
 assert.equal(report('مواد ' + Array.from({length: 5000}, (_, i) => i + 1).join('،')).length, 20);
+
+const quote = 'تسلیم مال به خریدار در این مورد الزامی است';
+const decisions = [
+  { title: 'آرای وحدت رویه (شمارهٔ ۸۳۲ تا ۸۶۰) — رأی وحدت رویهٔ ۸۳۵ (۱۴۰۲/۵/۳)',
+    text: 'طبق رأی وحدت رویه ۸۳۶، تسلیم مال به خريدار در این\nمورد الزامی است.' },
+  { title: 'نظریه‌های مشورتی — نظریهٔ ۷/۱۴۰۴/۷۴۱ (۱۴۰۴/۱۲/۰۹)',
+    text: 'نظریه مشورتی ۷/۱۴۰۴/۷۴۲' }
+];
+const verify = answer => report(answer, decisions);
+assert.equal(report('رأی وحدت رویه ۸۳۲', [{title: 'رأی وحدت رویه ۸۳۲ تا ۸۶۰'}]).length, 1);
+assert.deepEqual(verify('راي وحدت رويه شمارهٔ 835 و نظریه مشورتی شماره ٧ / ١٤٠٤ / ٧٤١'), []);
+assert.deepEqual(verify('رأی شماره ۸۳۵ وحدت رویه و نظر مشورتی 7/1404/741'), []);
+assert.deepEqual(verify('شماره ۸۳۶، رأی وحدت رویه مورخ ۱۴۰۲/۵/۳، نظریه ۱۴۰۴/۱۲/۰۹'), []);
+assert.equal(verify('رأی وحدت رویه ۸۳۲، رأی وحدت رویه ۸۳، رأی وحدت رویه ۸۳۶').length, 3);
+assert.match(verify('نظریهٔ 7/1404/742 و نظریه مشورتی ۷/۱۴۰۴/۷۴۲')[0], /۷\/۱۴۰۴\/۷۴۲/);
+assert.equal(verify('نظریه ۷/۱۴۰۴/۷۴ و نظریه ۷/۱۴۰۳/۷۴۱').length, 2);
+assert.deepEqual(verify('«' + quote + '» [۱] و «اصطلاح کوتاه»'), []);
+assert.match(verify('«' + quote + '» [۲]')[0], /نقل‌قول.*ممکن است/);
+assert.equal(verify('“' + quote.replace('است', 'نیست') + '”').length, 1);
+assert.equal(report('"' + quote + '"', [{ text: quote.slice(0, 12) }, { text: quote.slice(12) }]).length, 1);
+assert.equal(report('«' + quote + ' ۱۲»', [{ text: quote + ' ۱۲۰' }]).length, 1);
+assert.equal(report('«' + quote + '»', [{ title: quote }]).length, 1);
 console.log('citation-report tests passed');
