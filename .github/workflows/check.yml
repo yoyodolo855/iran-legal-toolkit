@@ -18,6 +18,9 @@ jobs:
       - name: ساختار، امنیت، حریم خصوصی و نسخهٔ قابل حمل
         run: python3 -I tools/check.py
       - run: node tools/legal-search-test.cjs
+      - run: node tools/citation-report-test.cjs
+      - run: node tools/legal-questions.cjs
+      - run: node tools/worker-test.mjs
       - name: آزمون چت و ویرایشگر در مرورگر موبایل شبیه‌سازی‌شده
         run: |
           npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2

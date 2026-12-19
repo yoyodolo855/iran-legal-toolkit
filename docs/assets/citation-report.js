@@ -1,0 +1,89 @@
+(function () {
+  'use strict';
+
+  function normalize(value, limit) {
+    return typeof value !== 'string' ? '' : value.slice(0, limit).normalize('NFC')
+      .replace(/[۰-۹٠-٩]/g, d => String(d.charCodeAt(0) & 15))
+      .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ۀة]/g, 'ه')
+      .replace(/[ـ\u064b-\u065f\u0670\u200e\u200f*]/g, '')
+      .replace(/[\s\u200c\u200d]+/g, ' ');
+  }
+
+  // Canonical names double as display labels. Only identify explicit names.
+  const laws = [
+    ['قانون آیین دادرسی مدنی', /(?:قانون )?[اآ]یین دادرسی (?:دادگاه های عمومی و انقلاب در امور )?مدنی|ق\.آ\.د\.م/],
+    ['قانون آیین دادرسی کیفری', /(?:قانون )?[اآ]یین دادرسی کیفری|ق\.آ\.د\.ک/],
+    ['قانون مجازات اسلامی', /قانون مجازات اسلامی|ق\.م\.ا/],
+    ['قانون مدنی', /قانون مدنی|ق\.م/],
+    ['قانون کار', /قانون کار/],
+    ['قانون تجارت', /قانون تجارت/],
+    ['قانون صدور چک', /قانون (?:صدور )?چک/],
+    ['قانون حمایت خانواده', /قانون حمایت خانواده/],
+    ['قانون اجرای احکام مدنی', /قانون اجرای احکام مدنی/],
+    ['قانون اساسی', /قانون اساسی/]
+  ].map(([label, re]) => [label, new RegExp('(?:' + re.source + ')(?![آ-ی])')]);
+
+  function lawName(text, side) {
+    for (const [label, pattern] of laws) {
+      const match = pattern.exec(text);
+      if (!match) continue;
+      if (side === 'after' && !/^ ?(?:از )?$/.test(text.slice(0, match.index))) continue;
+      if (side === 'before' && !/^[ .:،—–-]*$/.test(text.slice(match.index + match[0].length))) continue;
+      return label;
+    }
+    return '';
+  }
+
+  function scan(text, fallback, visit) {
+    const group = /(?:^|[^آ-ی])(ماده|مواد|اصل|اصول)(?: ?(?:های|ها|ی))? ?(?:شماره ?)?[:：-]? ?/g;
+    const item = /\(? ?(\d{1,12})(?!\d)(?: ?\))?( ?مکرر)?/y;
+    const next = / ?(?:[،,] ?و?|و|یا|تا) ?(?:(ماده|اصل) ?)?/y;
+    let match;
+    while ((match = group.exec(text))) {
+      const kind = match[1].startsWith('ا') ? 'اصل ' : 'ماده ';
+      const labels = [];
+      item.lastIndex = group.lastIndex;
+      let number;
+      while ((number = item.exec(text))) {
+        labels.push(kind + number[1] + (number[2] ? ' مکرر' : ''));
+        group.lastIndex = next.lastIndex = item.lastIndex;
+        const separator = next.exec(text);
+        if (!separator || (separator[1] && !kind.startsWith(separator[1]))) break;
+        item.lastIndex = next.lastIndex;
+      }
+      if (!labels.length) continue;
+      const law = lawName(text.slice(group.lastIndex, group.lastIndex + 100), 'after') ||
+        lawName(text.slice(Math.max(0, match.index - 100), match.index), 'before') || fallback;
+      for (const label of labels) visit(label, law);
+    }
+  }
+
+  // Presence in the retrieved set only, not support for an interpretation.
+  window.citationReport = function (answer, src) {
+    const found = new Set();
+    function record(label, law) {
+      found.add(label);
+      if (law) found.add(label + ' ' + law);
+    }
+    for (const source of Array.isArray(src) ? src.slice(0, 64) : []) {
+      const title = normalize(source?.title, 512);
+      const law = lawName(title);
+      // A cross-reference in an individual article is not a retrieved article.
+      let numbered = false;
+      scan(title, law, (label, name) => {
+        numbered = true;
+        record(label, name);
+      });
+      if (!numbered) scan(normalize(source?.text, 16000), law, record);
+    }
+    const warnings = new Set();
+    scan(normalize(answer, 32000), '', (label, law) => {
+      const key = law ? label + ' ' + law : label;
+      if (!found.has(key) && warnings.size < 20) {
+        const display = key.replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+        warnings.add('ارجاع به «' + display + '» در منابع بازیابی‌شده پیدا نشد.');
+      }
+    });
+    return [...warnings];
+  };
+})();

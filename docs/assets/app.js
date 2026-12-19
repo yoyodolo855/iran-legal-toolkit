@@ -341,16 +341,19 @@
         el('p', { text: s.text }), el('a', { href: s.url, target: '_blank', rel: 'noopener', text: 'باز کردن منبع' })]));
     });
     if (src.length) panel.append(el('small', { text: 'برای دیدن متن ارسالی، عنوان را باز کنید. تطابق شماره به معنی صحت تفسیر نیست.' }));
+    window.citationReport(answer, src).forEach(function (warning) {
+      panel.append(el('p', { class: 'warn', text: warning }));
+    });
     bot.prepend(panel);
   }
-  function compare(bot, q, selected, resolved) {
+  function compare(bot, q, selected, resolved, worker) {
     var button = action('مقایسه بدون پلاگین · یک درخواست دیگر', async function () {
       if (busy) return;
       setBusy(true); button.disabled = true;
       var box = el('div', { class: 'trace baseline', text: 'در انتظار پاسخ بدون پلاگین…' });
       button.after(box); box.scrollIntoView({ block: 'nearest' });
       try {
-        var result = await kiloChat(selected, [{ role: 'user', content: q }]);
+        var result = await (worker ? window.Lab.chat : kiloChat)(selected, [{ role: 'user', content: q }]);
         var text = readableReply(result.text, q);
         box.replaceChildren(el('strong', { text: 'بدون پلاگین · ' + result.model }),
           el('p', { text: text || 'پاسخ مقایسه خوانا نبود.' }),
@@ -376,11 +379,15 @@
     });
   }
   function renderModels() {
-    var saved = store.get('model');
+    var saved = ui.model.value || store.get('model');
     ui.model.replaceChildren(
       el('optgroup', { label: 'بدون ورود (رایگان، با سقف تعداد درخواست)' }, kiloList.map(function (m) { return opt('kilo:' + m.id, m.name); })),
+      workerModels.length ? el('optgroup', { label: 'Worker اختصاصی' }, workerModels.map(function (id) {
+        return opt('worker:' + id, id === 'cf' ? 'Cloudflare Workers AI' : 'Google Gemini');
+      })) : null,
       el('optgroup', { label: 'Puter: نیاز به ورود، هزینه با حساب شما' }, puterModels ? puterModels.map(function (id) { return opt('puter:' + id, id); }) : [opt(PUTER_PICK, 'استفاده از Puter (ورود لازم است)…')])
     );
+    Array.from(ui.model.childNodes).forEach(function (node) { if (node.nodeType === 3) node.remove(); });
     var all = Array.prototype.map.call(ui.model.options, function (o) { return o.value; });
     ui.model.value = saved && saved !== PUTER_PICK && all.indexOf(saved) >= 0 ? saved : 'kilo:' + KILO_AUTO;
     ui.model.disabled = ui.send.disabled = busy;
@@ -509,8 +516,29 @@
       articles.slice(0, 3).map(function (s) { return s.title + '\n' + s.text; }).join('\n\n') :
       ' لطفاً پرسش را کوتاه‌تر بنویسید یا مدل دیگری را انتخاب کنید.');
   }
-  var busy = false;
+  var busy = false, historyPick = '', workerModels = [];
+  $('#lab-check').addEventListener('click', async function () {
+    if (busy) return;
+    var state = $('#lab-state');
+    setBusy(true); state.textContent = 'در حال بررسی اتصال…';
+    try {
+      var info = await window.Lab.health();
+      if (info.version !== 1 || !(info.cf || info.gemini)) throw new Error();
+      workerModels = [];
+      if (info.cf) workerModels.push('cf');
+      if (info.gemini) workerModels.push('gemini');
+      state.textContent = 'اتصال برقرار است. مدل‌های پیکربندی‌شده را در فهرست مدل انتخاب کنید؛ تولید پاسخ هنوز آزمایش نشده است.';
+    } catch (_) {
+      workerModels = [];
+      state.textContent = 'اتصال برقرار نشد. استقرار Worker و تنظیمات آن را بررسی کنید.';
+    } finally {
+      $('#semantic').disabled = workerModels.indexOf('cf') < 0;
+      if ($('#semantic').disabled) $('#semantic').checked = false;
+      renderModels(); setBusy(false);
+    }
+  });
   function setBusy(value) {
+    $('#lab-check').disabled = value;
     busy = value; $('#chat-mode').disabled = value;
     ui.model.disabled = ui.send.disabled = $('#models-reload').disabled = $('#chat-clear').disabled = value;
   }
@@ -536,7 +564,10 @@
       return;
     }
     if (pick === PUTER_PICK) { ui.status.textContent = 'یک مدل Puter انتخاب کنید، یا از مدل‌های «بدون ورود» استفاده کنید.'; return; }
-    var isPuter = pick.indexOf('puter:') === 0, model = pick.replace(/^(kilo|puter):/, '');
+    var isWorker = pick.indexOf('worker:') === 0;
+    var isPuter = pick.indexOf('puter:') === 0, model = pick.replace(/^(kilo|puter|worker):/, '');
+    if (historyPick !== pick) convo = [];
+    historyPick = pick;
     setBusy(true);
     if (isPuter) {   // never trigger Puter's login from Enter: ask for an explicit click instead
       var ok = false; try { ok = await puterReady(false); } catch (x) { setBusy(false); ui.status.textContent = x.message; return; }
@@ -545,13 +576,19 @@
     ui.q.value = ''; addMsg('user', q); track('chat_send', { model: model });
     var bot = addMsg('bot typing', 'در حال خواندن پلاگین و یافتن متن قانون'), p = bot.firstChild;
     try {
+      var start = performance.now(), semantic = $('#semantic').checked;
       var src = await retrieve(q); showPlugin();
+      var ranked = semantic && await window.Lab.rank(q, src);
+      var timing = 'بازیابی: ' + Math.round(performance.now() - start).toLocaleString('fa-IR') + ' میلی‌ثانیه · ' + (ranked ? 'بازچینی معنایی' : 'ترتیب محلی');
       var instruction = $('#chat-mode').selectedOptions[0].dataset.task || '';
       p.textContent = 'در حال تهیه و بررسی پاسخ فارسی';
       var messages = [{ role: 'system', content: pluginPrompt(src) + instruction }].concat(convo.slice(-6), [{ role: 'user', content: q }]);
-      var res, answer = '';
-      for (var attempt = 0; attempt < (isPuter ? 1 : 2); attempt++) {
+      var res, answer = '', metric = '';
+      for (var attempt = 0; attempt < (isPuter || isWorker ? 1 : 2); attempt++) {
         var selected = model;
+        if (!isWorker && !isPuter && model === KILO_AUTO) {
+          selected = window.Lab.best(kiloList.map(function (m) { return m.id; }), KILO_AUTO);
+        }
         if (attempt) {
           p.textContent = 'پاسخ اول قابل استفاده نبود؛ در حال تلاش دوباره';
           var alternate = kiloList.find(function (m) { return /nemotron-3-ultra/.test(m.id) && m.id !== model; });
@@ -559,12 +596,15 @@
           messages = [messages[0], messages[messages.length - 1]];
         }
         try {
-          res = isPuter ? await puterChat(selected, messages) : await kiloChat(selected, messages);
+          var sent = performance.now();
+          res = await (isWorker ? window.Lab.chat : isPuter ? puterChat : kiloChat)(selected, messages);
         } catch (x) {
-          if (!isPuter && !attempt && (x.status === 429 || x.status >= 500)) continue;
+          window.Lab.record(selected, false, performance.now() - sent);
+          if (!isPuter && !isWorker && !attempt && x.status >= 500) continue;
           throw x;
         }
         answer = readableReply(res.text, q);
+        metric = window.Lab.record(isWorker ? selected : res.model, !!answer, performance.now() - sent);
         if (answer) break;
       }
       bot.classList.remove('typing');
@@ -577,8 +617,9 @@
       }
       p.textContent = res.text = answer;
       trace(bot, src, answer);
+      bot.firstChild.append(el('p', { text: timing + ' · ' + metric }));
       bot.insertBefore(el('strong', { text: 'پاسخ با پلاگین' }), p);
-      if (!isPuter && messages.length === 2 && !instruction) compare(bot, q, selected, res.model);
+      if (!isPuter && !convo.length && !instruction) compare(bot, q, selected, res.model, isWorker);
       answerTools(bot, answer);
       ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
       if (res.text) convo.push({ role: 'user', content: q }, { role: 'assistant', content: res.text });
