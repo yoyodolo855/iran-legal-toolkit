@@ -1,0 +1,128 @@
+(function () {
+  'use strict';
+
+  function normalize(s) {
+    return String(s || '').normalize('NFC').toLowerCase()
+      .replace(/[۰-۹٠-٩]/g, d => String(d.charCodeAt(0) & 15))
+      .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[أإآ]/g, 'ا')
+      .replace(/[ۀة]/g, 'ه').replace(/[ـ\u064b-\u065f\u0670\u200e\u200f]/g, '')
+      .replace(/[\s\u200c\u200d]+/g, ' ').trim();
+  }
+
+  // Whole terms only: never match کار inside کارگر or strip a negation.
+  const synonyms = new Map();
+  for (const group of [
+    'مهر مهریه صداق', 'زوج شوهر', 'ثمن بها', 'مشتری خریدار',
+    'بایع فروشنده', 'عقد قرارداد', 'اجرت مزد دستمزد', 'موجر اجارهدهنده',
+    'مستاجر اجارهگیرنده', 'دین بدهی', 'مدیون بدهکار', 'داین طلبکار',
+    'خسارت زیان ضرر', 'اولاد فرزند', 'وکیل وکلا', 'املاک ملک', 'اسناد سند',
+    'دعاوی دعوی دعوا', 'شکایت شکواییه', 'رای ارا', 'حبس زندان', 'سرقت دزدی'
+  ]) {
+    const terms = group.split(' ');
+    for (const term of terms) synonyms.set(normalize(term), terms[0]);
+  }
+  const stop = new Set('و یا از به با در که را این ان برای است می ها های هایی قانون ماده مواد چه چگونه دارد'.split(' '));
+  function tokens(value) {
+    const s = normalize(value).replace(/اجاره (دهنده|گیرنده)/g, 'اجاره$1')
+      .replace(/اجرت المثل/g, 'اجرتالمثل').replace(/حق الوکاله/g, 'حقالوکاله');
+    return (s.match(/[\p{L}\p{N}]+/gu) || []).filter(t => !stop.has(t))
+      .map(t => synonyms.get(t) || t);
+  }
+
+  function rank(arts, words) {
+    const terms = new Set(tokens(Array.isArray(words) ? words.join(' ') : words));
+    if (!terms.size || !Array.isArray(arts) || !arts.length) return [];
+    const df = new Map();
+    let total = 0;
+    const docs = arts.map((article, index) => {
+      const body = tokens(article[1]);
+      total += body.length;
+      const tf = new Map();
+      for (const t of body) if (terms.has(t)) tf.set(t, (tf.get(t) || 0) + 1);
+      for (const t of tf.keys()) df.set(t, (df.get(t) || 0) + 1);
+      return { article, index, tf, length: body.length };
+    });
+    const avg = total / docs.length || 1, k1 = 1.2, b = 0.75;
+    for (const doc of docs) {
+      doc.score = 0;
+      const penalty = k1 * (1 - b + b * doc.length / avg);
+      for (const [t, count] of doc.tf) {
+        const n = df.get(t);
+        const idf = Math.log1p((docs.length - n + 0.5) / (n + 0.5));
+        doc.score += idf * count * (k1 + 1) / (count + penalty);
+      }
+    }
+    return docs.filter(d => d.score > 0).sort((a, b) => b.score - a.score || a.index - b.index)
+      .slice(0, 3).map(d => d.article);
+  }
+
+  const aliases = {
+    civil: ['ق.م'],
+    'civil-procedure': ['قانون آیین دادرسی مدنی', 'آیین دادرسی مدنی', 'ق.آ.د.م'],
+    cpc: ['آیین دادرسی کیفری', 'ق.آ.د.ک'],
+    ipc: ['ق.م.ا'], tazirat: ['قانون تعزیرات', 'تعزیرات'],
+    cheque: ['قانون چک'], constitution: ['قانون اساسی'],
+    'financial-judgments': ['قانون اجرای محکومیت‌های مالی']
+  };
+
+  function names(law) {
+    const title = normalize(law.title);
+    const base = title.replace(/\s*\([^)]*\)$/, '');
+    const result = [title, ...(aliases[law.key] || [])];
+    // The three tenancy statutes cannot be identified without a year.
+    if (/^lease-\d+$/.test(law.key)) {
+      const year = law.key.slice(6);
+      result.push(base + ' ' + year, base + ' مصوب ' + year);
+    } else result.push(base);
+    return new Set(result.map(normalize));
+  }
+
+  function parseNumbers(s) {
+    const match = /^(ماده|مواد|اصل|اصول)\s*(.+)$/.exec(s);
+    if (!match) return null;
+    const prefix = match[1].startsWith('ا') ? 'اصل ' : 'ماده ';
+    const parts = match[2].split(/\s*[,،]\s*|\s+و\s+/);
+    const labels = new Set();
+    for (let part of parts) {
+      if (part.startsWith(prefix)) part = part.slice(prefix.length);
+      if (!/^[1-9]\d*( مکرر)?$/.test(part)) return null;
+      labels.add(prefix + part);
+    }
+    return [...labels];
+  }
+
+  async function lookup(q, manifest, getJson) {
+    const query = normalize(q).replace(/[؟?!.]+$/, '').trim()
+      .replace(/^(?:متن |لطفا |کامل )+/, '').replace(/ (?:چیست|را بنویس|را بیاور)$/, '');
+    const matches = [];
+    // Consume the entire citation, not a title substring inside another law.
+    for (const law of manifest?.laws || []) {
+      for (const name of names(law)) {
+        let ref;
+        if (query.endsWith(' ' + name)) ref = query.slice(0, -name.length).trim();
+        else if (query.startsWith(name + ' ')) ref = query.slice(name.length).trim();
+        else continue;
+        const labels = parseNumbers(ref);
+        if (labels) matches.push({ law, labels });
+      }
+    }
+    if (matches.length !== 1) return [];
+    const { law, labels } = matches[0];
+    const path = 'laws/' + law.key + '.json';
+    const data = await getJson(path);
+    const byLabel = new Map();
+    for (const article of data?.articles || []) {
+      const label = normalize(article[0]).replace(/^(ماده|اصل)(?=\d)/, '$1 ');
+      byLabel.set(label, byLabel.has(label) ? null : article);
+    }
+    const hits = [];
+    for (const label of labels) {
+      const row = byLabel.get(label);
+      if (!row || !row[1]) return [];
+      hits.push({ title: law.title + ' — ' + row[0], text: row[1], url: 'data/' + path });
+    }
+    return hits;
+  }
+
+  window.LegalSearch = { rank, lookup };
+})();

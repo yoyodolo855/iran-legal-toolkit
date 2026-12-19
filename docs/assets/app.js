@@ -150,7 +150,7 @@
      ۱. گفت‌وگو: the plugin live (system prompt + iran-legal-core + retrieval from docs/data); Kilo keyless by default, Puter optional
      ====================================================================== */
   var chatReady = false, manifest = null, guides = null, systemPrompt = '', convo = [];
-  var ui = { model: $('#model'), send: $('#send'), q: $('#q'), log: $('#log'), status: $('#chat-status'), srcBox: $('#sources-box'), src: $('#sources') };
+  var ui = { model: $('#model'), send: $('#send'), q: $('#q'), log: $('#log'), status: $('#chat-status') };
 
   var norm = function (s) {   // mirrors loose() in find_article.py
     return FAd.toEnDigits(FAd.fixChars(String(s || ''))).replace(/[\u064B-\u0652\u0654]/g, '').replace(/[\u200c\u200f\u200e\s]+/g, ' ').trim().toLowerCase();
@@ -186,8 +186,15 @@
     if (!keep.length) return text.slice(0, max);
     return [head].concat(keep.sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.p; })).join('\n\n');
   }
+  // Some records include the following chapter heading or a separate source note.
+  function articleBody(text) {
+    return text.split(/\n(?:#{1,6} |> یادداشت منبع)/)[0].trim() || text;
+  }
   async function retrieve(q) {
     await loadBase();
+    var exact = await window.LegalSearch.lookup(q, manifest, getJson);
+    exact.forEach(function (s) { s.text = articleBody(s.text); });
+    if (exact.length) return exact.map(function (s) { s.url = new URL(s.url, location.href).href; return s; });
     var nq = norm(q), keys = topics(nq), hits = [];
     var tokens = nq.split(/[^\p{L}\p{N}]+/u).filter(function (t) { return t.length > 2 && STOP.indexOf(t) < 0; });
     var nums = []; nq.replace(/(?:ماده|مواد|اصل)\s*(?:ی|ٔ)?\s*(\d+)/g, function (m, n) { nums.push(n); return m; });
@@ -219,7 +226,7 @@
       if ((LAWWORDS[l.key] || []).some(function (w) { return nq.indexOf(w) >= 0; })) s += 6;
       return { law: l, s: s };
     }).filter(function (x) { return x.s >= 3; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 2).map(function (x) { return x.law; });
-    if (!laws.length && nums.length && !ruleKeys(nq).length) laws = manifest.laws.filter(function (l) { return l.key === 'civil'; });
+    // Do not assume an unspecified article belongs to the Civil Code.
     for (var i = 0; i < laws.length; i++) {
       var law = laws[i], d = await getJson('laws/' + law.key + '.json'), arts = d.articles || [], picked = [];
       // Domestic arbitration: grounds, deadline including exceptions, and late filing.
@@ -228,11 +235,8 @@
         picked = arts.filter(function (a) { return /^ماده\s*(489|490|492)$/.test(norm(a[0])); });
       }
       if (nums.length) picked = arts.filter(function (a) { var lab = norm(a[0]).replace(/[^\p{N}]/gu, ' ').trim().split(' ')[0]; return nums.indexOf(lab) >= 0 && !/تبصره/.test(a[0]); });
-      if (!picked.length) {
-        var words = tokens.concat(LAWWORDS[law.key] || []);
-        var scored = arts.map(function (a) { var t = norm(a[1]); return { a: a, s: words.reduce(function (n, w) { return n + (t.indexOf(w) >= 0 ? 1 : 0); }, 0) }; }).sort(function (a, b) { return b.s - a.s; });
-        var need = scored.some(function (x) { return x.s >= 2; }) ? 2 : 1;
-        picked = scored.filter(function (x) { return x.s >= need; }).slice(0, 3).map(function (x) { return x.a; });
+      if (!picked.length && !nums.length) {
+        picked = window.LegalSearch.rank(arts, tokens);
       }
       picked.slice(0, 3).forEach(function (a) { hits.push({ title: law.title + ' — ' + a[0], text: String(a[1]).slice(0, 3500), url: DATA + 'laws/' + law.key + '.json' }); });
     }
@@ -308,9 +312,53 @@
     var m = el('div', { class: 'msg ' + role }, [el('p', { text: text })]);
     ui.log.append(m); ui.log.scrollTop = ui.log.scrollHeight; return m;
   }
-  function showSources(src) {
-    ui.src.replaceChildren.apply(ui.src, src.map(function (s) { return el('li', null, [el('a', { href: s.url, target: '_blank', rel: 'noopener', text: s.title })]); }));
-    ui.srcBox.hidden = !src.length;
+  function action(label, fn) {
+    var b = el('button', { type: 'button', class: 'btn ghost', text: label });
+    b.addEventListener('click', fn); return b;
+  }
+  function answerTools(bot, answer) {
+    bot.append(el('div', { class: 'reply-tools' }, [action('کپی', async function () {
+      try { await navigator.clipboard.writeText(answer); toast('کپی شد'); }
+      catch (_) { toast('برای کپی، متن را انتخاب کنید.'); }
+    }), action('انتقال به ویرایشگر', function () {
+      if (busy || !confirm('متن پاسخ جایگزین سند و پیش‌نویس فعلی شود؟ ابتدا از سند قبلی خروجی بگیرید.')) return;
+      var frag = document.createDocumentFragment();
+      answer.split('\n').forEach(function (line) { frag.append(el('p', { text: line || ' ' })); });
+      replaceDocument(frag); fileName = 'پاسخ'; autosave(); selectTab(2, true);
+    })]));
+  }
+  function trace(bot, src, answer) {
+    var panel = el('div', { class: 'trace' }), refs = new Set(), missing = new Set();
+    FAd.toEnDigits(answer).replace(/\[\s*(\d+)\s*\]/g, function (_, n) {
+      (Number(n) && src[Number(n) - 1] ? refs : missing).add(Number(n)); return _;
+    });
+    var fa = function (n) { return n.toLocaleString('fa-IR'); };
+    panel.append(el('strong', { text: src.length ? 'پلاگین: ' + fa(src.length) + ' منبع · ' + fa(refs.size) + ' ارجاع شماره‌دار مطابق فهرست' : 'پلاگین: منبع مرتبط پیدا نشد' }));
+    if (missing.size) panel.append(el('p', { text: 'هشدار: شمارهٔ ارجاع خارج از فهرست: ' + Array.from(missing).map(fa).join('، ') }));
+    src.forEach(function (s, i) {
+      var label = '[' + fa(i + 1) + '] ' + s.title;
+      panel.append(el('details', null, [el('summary', { text: label + (refs.has(i + 1) ? ' · ارجاع در پاسخ' : '') }),
+        el('p', { text: s.text }), el('a', { href: s.url, target: '_blank', rel: 'noopener', text: 'باز کردن منبع' })]));
+    });
+    if (src.length) panel.append(el('small', { text: 'برای دیدن متن ارسالی، عنوان را باز کنید. تطابق شماره به معنی صحت تفسیر نیست.' }));
+    bot.prepend(panel);
+  }
+  function compare(bot, q, selected, resolved) {
+    var button = action('مقایسه بدون پلاگین · یک درخواست دیگر', async function () {
+      if (busy) return;
+      setBusy(true); button.disabled = true;
+      var box = el('div', { class: 'trace baseline', text: 'در انتظار پاسخ بدون پلاگین…' });
+      button.after(box); box.scrollIntoView({ block: 'nearest' });
+      try {
+        var result = await kiloChat(selected, [{ role: 'user', content: q }]);
+        var text = readableReply(result.text, q);
+        box.replaceChildren(el('strong', { text: 'بدون پلاگین · ' + result.model }),
+          el('p', { text: text || 'پاسخ مقایسه خوانا نبود.' }),
+          el('small', { text: resolved !== result.model ? 'مدل تغییر کرده است؛ مقایسه مستقیم نیست.' : 'مدل و خروجی ممکن است بین دو درخواست تغییر کنند.' }));
+      } catch (_) { box.textContent = 'دریافت پاسخ مقایسه ممکن نشد.'; }
+      finally { setBusy(false); box.scrollIntoView({ block: 'start' }); }
+    });
+    bot.insertBefore(button, bot.querySelector(':scope > strong'));
   }
   /* Providers. Default: Kilo gateway, keyless free models (no sign-in, rate-limited per IP).
      Optional: Puter (user-pays, needs sign-in). Its script loads only when the user picks it,
@@ -397,6 +445,7 @@
         l = l.trim(); if (l.indexOf('data:') !== 0) return;
         var data = l.slice(5).trim(); if (!data || data === '[DONE]') return;
         var j; try { j = JSON.parse(data); } catch (x) { return; }
+        if (j.model && used === model) used = j.model;
         if (j.error) throw new Error(j.error.message || 'خطای مدل');
         var t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
         if (typeof t === 'string') answer += t;
@@ -462,13 +511,30 @@
   }
   var busy = false;
   function setBusy(value) {
-    busy = value;
+    busy = value; $('#chat-mode').disabled = value;
     ui.model.disabled = ui.send.disabled = $('#models-reload').disabled = $('#chat-clear').disabled = value;
   }
   async function send(e) {
     e.preventDefault();
     var q = ui.q.value.trim(), pick = ui.model.value || ('kilo:' + KILO_AUTO);
-    if (!q || ui.send.disabled) return;
+    if (!q || busy || ui.send.disabled) return;
+    var mode = $('#chat-mode').value;
+    if (mode === 'law') {
+      setBusy(true); addMsg('user', q);
+      try {
+        var hits = await window.LegalSearch.lookup(q, await getJson('manifest.json'), getJson);
+        var full = hits.map(function (s) { return s.title + '\n' + articleBody(s.text); }).join('\n\n');
+        var local = addMsg('bot', full || 'تطابق قطعی پیدا نشد. شمارهٔ ماده و نام قانون را بنویسید؛ مثلاً ماده ۱۰ قانون مدنی.');
+        if (full) {
+          local.append(el('a', { href: hits[0].url, target: '_blank', rel: 'noopener', text: 'بانک قانون و یادداشت‌های منبع' }));
+          answerTools(local, full); ui.q.value = '';
+        }
+        ui.status.textContent = 'جست‌وجو در بانک قوانین؛ پرسش به مدل ارسال نشد.';
+        local.scrollIntoView({ block: 'nearest' });
+      } catch (_) { addMsg('bot err', 'دریافت بانک قوانین ممکن نشد.'); }
+      finally { setBusy(false); }
+      return;
+    }
     if (pick === PUTER_PICK) { ui.status.textContent = 'یک مدل Puter انتخاب کنید، یا از مدل‌های «بدون ورود» استفاده کنید.'; return; }
     var isPuter = pick.indexOf('puter:') === 0, model = pick.replace(/^(kilo|puter):/, '');
     setBusy(true);
@@ -479,9 +545,10 @@
     ui.q.value = ''; addMsg('user', q); track('chat_send', { model: model });
     var bot = addMsg('bot typing', 'در حال خواندن پلاگین و یافتن متن قانون'), p = bot.firstChild;
     try {
-      var src = await retrieve(q); showSources(src); showPlugin();
+      var src = await retrieve(q); showPlugin();
+      var instruction = $('#chat-mode').selectedOptions[0].dataset.task || '';
       p.textContent = 'در حال تهیه و بررسی پاسخ فارسی';
-      var messages = [{ role: 'system', content: pluginPrompt(src) }].concat(convo.slice(-6), [{ role: 'user', content: q }]);
+      var messages = [{ role: 'system', content: pluginPrompt(src) + instruction }].concat(convo.slice(-6), [{ role: 'user', content: q }]);
       var res, answer = '';
       for (var attempt = 0; attempt < (isPuter ? 1 : 2); attempt++) {
         var selected = model;
@@ -502,13 +569,17 @@
       }
       bot.classList.remove('typing');
       if (!answer) {
-        p.textContent = sourceFallback(src);
+        trace(bot, src, ''); p.textContent = sourceFallback(src);
         ui.status.textContent = 'پاسخ نامعتبر وارد سابقهٔ مدل نشد. می‌توانید دوباره بپرسید.';
         if (!ui.q.value) ui.q.value = q;
         ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
         return;
       }
       p.textContent = res.text = answer;
+      trace(bot, src, answer);
+      bot.insertBefore(el('strong', { text: 'پاسخ با پلاگین' }), p);
+      if (!isPuter && messages.length === 2 && !instruction) compare(bot, q, selected, res.model);
+      answerTools(bot, answer);
       ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
       if (res.text) convo.push({ role: 'user', content: q }, { role: 'assistant', content: res.text });
       bot.append(el('small', { class: 'by', text: 'مدل: ' + res.model }));
@@ -520,6 +591,12 @@
       if (!ui.q.value) ui.q.value = q;
     } finally { setBusy(false); ui.q.focus(); }
   }
+  $('#chat-mode').addEventListener('change', function () {
+    convo = [];
+    var local = this.value === 'law';
+    ui.q.placeholder = local ? 'مثال: ماده ۱۰ قانون مدنی' : 'پرسش خود را بنویسید…';
+    ui.status.textContent = local ? 'شمارهٔ ماده و نام قانون را بنویسید. به مدل ارسال نمی‌شود.' : 'آزمایش جدید؛ سابقهٔ حالت قبلی به مدل داده نمی‌شود.';
+  });
   $('#chat-form').addEventListener('submit', send);
   ui.q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!ui.send.disabled) $('#chat-form').requestSubmit(); } });
   ui.q.addEventListener('input', function () { ui.q.style.height = 'auto'; ui.q.style.height = Math.min(200, ui.q.scrollHeight) + 'px'; });
@@ -536,7 +613,7 @@
   });
   $('#models-reload').addEventListener('click', function () { loadModels().catch(function (e) { ui.status.textContent = e.message; }); });
   $('#chat-clear').addEventListener('click', function () {
-    convo = []; ui.log.replaceChildren(); showSources([]);
+    convo = []; ui.log.replaceChildren();
     addMsg('bot', 'گفت‌وگوی تازه. چیزی از گفت‌وگوی قبلی نگه داشته نشد.');
   });
 

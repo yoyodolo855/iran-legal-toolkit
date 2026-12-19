@@ -17,7 +17,8 @@ jobs:
           python-version: "3.12"
       - name: ساختار، امنیت، حریم خصوصی و نسخهٔ قابل حمل
         run: python3 -I tools/check.py
-      - name: آزمون ویرایشگر در مرورگر موبایل شبیه‌سازی‌شده
+      - run: node tools/legal-search-test.cjs
+      - name: آزمون چت و ویرایشگر در مرورگر موبایل شبیه‌سازی‌شده
         run: |
           npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
           python3 -m http.server 8080 --bind 127.0.0.1 --directory docs &

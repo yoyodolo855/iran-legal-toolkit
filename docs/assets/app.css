@@ -106,10 +106,13 @@ select{appearance:none;-webkit-appearance:none;padding-inline-start:12px;padding
 .composer{display:flex;gap:10px;align-items:flex-end}
 .composer textarea{resize:none;min-height:52px;max-height:200px;border-radius:16px;line-height:1.8}
 .composer .btn{min-height:52px;border-radius:16px;padding:0 20px}
-.sources{font-size:14px;border-top:1px solid var(--line2);padding-top:10px}
-.sources summary{cursor:pointer;color:var(--ink2);min-height:32px}
-.sources ul{margin:8px 0 0;padding-inline-start:20px}
-.sources li{margin:4px 0}
+.trace{font-size:14px;background:var(--surface);padding:10px;border-inline-start:3px solid var(--accent);border-radius:10px;margin-bottom:10px}
+.trace summary{cursor:pointer;color:var(--accent);padding-block:5px}
+.trace small{color:var(--ink2)}
+.trace details p{max-height:36vh;overflow:auto}
+.reply-tools{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
+.msg .btn{font-size:13px;white-space:normal;max-width:100%}
+.baseline{margin-top:10px;border-color:var(--warn)}
 
 /* ---------- calculator ---------- */
 .calc{display:grid;grid-template-columns:1.1fr .9fr;gap:20px;align-items:start}
