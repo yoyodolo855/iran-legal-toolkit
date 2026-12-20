@@ -198,6 +198,24 @@
     </div>
   </div>
   <p class="fine">منبع: ردیف ۱۴۰۱۰۱ جدول درآمدهای قانون بودجهٔ ۱۴۰۵ (سامانهٔ ملی قوانین)، بند ۱۲ مادهٔ ۳ قانون وصول برخی از درآمدهای دولت، و تعرفهٔ مصوب دفاتر خدمات الکترونیک قضایی ۱۴۰۵. نرخ پلکانی نیست: بالای ۲۰۰ میلیون ریال، ۳٫۵ درصد بر کل خواسته. ناتوان از پرداخت می‌تواند دادخواست اعسار بدهد.</p>
+
+  <div class="intro">
+    <h2>برآورد دیه ۱۴۰۵</h2>
+    <p>دیهٔ کامل در ماه‌های غیرحرام از ابتدای ۱۴۰۵: ۲۱٬۰۰۰٬۰۰۰٬۰۰۰ ریال (بخشنامهٔ رئیس قوهٔ قضاییه مورخ ۱۴۰۴/۱۲/۲۷ در اجرای مادهٔ ۵۴۹ قانون مجازات اسلامی). تعیین درصد دیهٔ هر آسیب و ارش با پزشکی قانونی و دادگاه است و نرخ ملاک، نرخ زمان پرداخت است.</p>
+  </div>
+  <div class="calc">
+    <form class="card pad" id="d-form" novalidate>
+      <div class="field">
+        <label for="d-share">سهم از دیهٔ کامل (درصد یا کسر، مثلاً ۲ یا ۱/۳)</label>
+        <input id="d-share" inputmode="decimal" autocomplete="off" value="100">
+      </div>
+      <div class="field"><label class="check"><input type="checkbox" id="d-soul" checked><span>دیهٔ نفس (فوت)</span></label></div>
+      <div class="field"><label class="check"><input type="checkbox" id="d-sacred"><span>رفتار و فوت هر دو در ماه حرام (مادهٔ ۵۵۵)</span></label></div>
+      <div class="field"><label class="check"><input type="checkbox" id="d-female"><span>آسیب‌دیده زن است (توضیح مادهٔ ۵۵۰ و تبصرهٔ ۵۵۱)</span></label></div>
+    </form>
+    <div class="card pad result" id="d-result" aria-live="polite"></div>
+  </div>
+
 </section>
 
 <!-- ===================== ۳. ویرایشگر ===================== -->
@@ -329,6 +347,7 @@
 <script src="assets/legal-search.js" defer></script>
 <script src="assets/bank.js" defer></script>
 <script src="assets/citation-report.js" defer></script>
+<script src="assets/diyeh.js" defer></script>
 <script src="assets/lab.js" defer></script>
 <script src="assets/app.js" defer></script>
 </body>

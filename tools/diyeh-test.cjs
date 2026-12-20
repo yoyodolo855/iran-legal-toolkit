@@ -1,0 +1,20 @@
+'use strict';
+const assert = require('node:assert/strict');
+global.window = {};
+require('../docs/assets/diyeh.js');
+const { diyeh, parseShare } = window.Diyeh;
+assert.equal(parseShare('۱/۳').toFixed(4), (100 / 3).toFixed(4));
+assert.equal(parseShare('۲٫۵٪'), 2.5);
+assert.ok(Number.isNaN(parseShare('abc')));
+assert.equal(diyeh({ share: 100 }).total, 21000000000);
+assert.equal(diyeh({ share: 100, soul: true, sacred: true }).total, 28000000000);
+// Sacred months add nothing outside diyeh of the soul, but warn.
+const limb = diyeh({ share: 50, sacred: true });
+assert.equal(limb.total, 10500000000);
+assert.equal(limb.notes.length, 1);
+assert.equal(diyeh({ share: 2 }).total, 420000000);
+assert.ok(diyeh({ share: 0 }).error);
+assert.ok(diyeh({ share: 101 }).error);
+assert.ok(diyeh({ share: 10, year: 1399 }).error);
+assert.equal(diyeh({ share: 10, female: true }).notes.length, 1);
+console.log('diyeh tests passed');
