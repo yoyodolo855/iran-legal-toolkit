@@ -20,6 +20,7 @@ jobs:
       - run: node tools/legal-search-test.cjs
       - run: node tools/citation-report-test.cjs
       - run: node tools/legal-questions.cjs
+      - run: node tools/bank-test.cjs
       - run: node tools/worker-test.mjs
       - run: node tools/docx-test.cjs && node tools/casebook-test.cjs
       - run: python3 tools/test_coverage500.py && python3 tools/test_review_queue.py

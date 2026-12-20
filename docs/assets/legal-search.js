@@ -21,8 +21,10 @@
     'تعهدات تعهد', 'منافع منفعت', 'وظایف وظیفه', 'هزینه مخارج',
     'اسیب خسارت زیان ضرر', 'پایان خاتمه انقضا انقضاء', 'اغاز شروع',
     'سال سالانه', 'ضروری لازم', 'مجبور اکراه',
+    'استفاده انتفاع', 'دستگیری بازداشت دستگیر',
+    'تلف اتلاف', 'شیفت نوبت', 'کالا مبیع کالای', 'فروش بیع',
     'شنود استراقسمع', 'پیش قبل', 'استرداد مسترد',
-    'دستگیری بازداشت', 'مکالمه مکالمات', 'امضا امضاء', 'دعوای دعاوی دعوی دعوا'
+    'مکالمه مکالمات', 'امضا امضاء', 'دعوای دعاوی دعوی دعوا'
   ]) {
     const terms = group.split(' ');
     for (const term of terms) synonyms.set(normalize(term), terms[0]);
@@ -32,7 +34,7 @@
 
   // Limit suffix removal to known nouns rather than stemming arbitrary words.
   const nouns = new Set(('شخص مخارج هزینه قیمت مبلغ طلب بدهی سند قرارداد دادخواست ' +
-    'شکایت درخواست پرونده وکیل موکل تلفن مهریه').split(' '));
+    'شکایت درخواست پرونده وکیل موکل تلفن مهریه ساعت وظیفه مال').split(' '));
 
   // Match attached Persian plurals like their spaced and ZWNJ forms.
   function canonical(term) {
@@ -43,7 +45,7 @@
   }
 
   function tokens(value) {
-    const s = normalize(value).replace(/[%٪]/g, ' درصد ')
+    const s = normalize(value).replace(/از بین (?:ببر|برد|می بر)[^ ]*/g, 'تلف').replace(/خود به خود|خودبه خود/g, 'قهرا').replace(/[%٪]/g, ' درصد ')
       .replace(/اجاره (دهنده|گیرنده)/g, 'اجاره$1')
       .replace(/(^|[^\p{L}\p{N}])استراق سمع(?![\p{L}\p{N}])/gu, '$1استراقسمع')
       .replace(/(^|[^\p{L}\p{N}])پس (?:بگیر(?:م|ی|د|یم|ید|ند)?|گرفت(?:م|ی|یم|ید|ند|ن)?)(?![\p{L}\p{N}])/gu, '$1استرداد')
@@ -147,5 +149,5 @@
     return hits;
   }
 
-  window.LegalSearch = { rank, lookup };
+  window.LegalSearch = { rank, lookup, tokens };
 })();

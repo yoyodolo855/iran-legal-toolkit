@@ -1,0 +1,94 @@
+(function () {
+  'use strict';
+  // Sparse log-TF vectors. Keep only posting lists, not one dense vector per article.
+  function counts(text) {
+    const m = new Map();
+    for (const t of window.LegalSearch.tokens(text)) m.set(t, (m.get(t)||0)+1);
+    return m;
+  }
+  function build() {
+    const rows = [], index = new Map();
+    let total = 0;
+    function add(path, data) {
+      for (const [label, body] of data.articles) {
+        if (!body) continue;
+        const id = rows.length, terms = counts(label + ' ' + body);
+        let length = 0, sq = 0;
+        for (const [term, n] of terms) {
+          if (!index.has(term)) index.set(term, []);
+          index.get(term).push(id, n);
+          length += n;
+          sq += (1 + Math.log(n)) ** 2;
+        }
+        total += length;
+        rows.push({path, title:data.title, label, body, length, norm:Math.sqrt(sq)});
+      }
+    }
+    function query(text, limit = 8) {
+      const scores = new Map(), n = rows.length, avg = total/n || 1;
+      let sq = 0;
+      for (const [term, freq] of counts(text)) {
+        const list = index.get(term);
+        if (!list) continue;
+        const idf = Math.log((n+1)/(list.length/2+0.5));
+        const weight = idf * (1 + Math.log(freq));
+        sq += weight ** 2;
+        for (let i = 0; i < list.length; i += 2) {
+          const id = list[i], tf = list[i+1];
+          const item = scores.get(id) || {id, bm:0, dot:0};
+          item.bm += idf*tf*2.2/(tf+1.2*(0.25+0.75*rows[id].length/avg));
+          item.dot += weight*(1+Math.log(tf));
+          scores.set(id,item);
+        }
+      }
+      const best = Array.from(scores.values());
+      let peak = 0;
+      for (const item of best) peak = Math.max(peak,item.bm);
+      for (const item of best) item.score = item.bm/peak + 0.4*item.dot/(rows[item.id].norm*Math.sqrt(sq));
+      return best.sort((a,b)=>b.score-a.score || a.id-b.id).slice(0,limit).map(item=>rows[item.id]);
+    }
+    return {add,query,size:()=>rows.length};
+  }
+  window.LocalBank = {build};
+  if (typeof document === 'undefined') return;
+  const btn = document.getElementById('bank-go');
+  if (!btn) return;
+  const input = document.getElementById('bank-query'), output = document.getElementById('bank-results');
+  let bank;
+  async function get(path) {
+    const res = await fetch('data/'+path, {credentials:'omit',redirect:'error'});
+    if (!res.ok) throw Error('data');
+    return res.json();
+  }
+  async function load() {
+    const manifest = await get('manifest.json'), next = build();
+    const queue = ['laws','rulings'].flatMap(kind=>manifest[kind].map(({key})=>kind+'/'+key+'.json'));
+    for (let i=0; i<queue.length; i+=3) {
+      output.textContent = 'نمایه‌سازی محلی: '+i+' از '+queue.length;
+      const batch = queue.slice(i,i+3);
+      const data = await Promise.all(batch.map(get));
+      batch.forEach((path,j)=>next.add(path,data[j]));
+    }
+    bank = next;
+  }
+  btn.onclick = async function () {
+    const q = input.value.trim();
+    if (!q || btn.disabled) return;
+    btn.disabled = input.disabled = true;
+    try {
+      if (!bank) await load();
+      const hits = bank.query(q);
+      output.textContent = hits.length+' نتیجه از '+bank.size().toLocaleString('fa-IR')+' مدخل؛ شباهت متنی به معنی اعتبار حقوقی نیست. متن‌های اسکن‌شده ممکن است خطا داشته باشند.';
+      for (const hit of hits) {
+        const row = document.createElement('details'), head = document.createElement('summary');
+        head.textContent = hit.title+' — '+hit.label;
+        const body = document.createElement('p');
+        body.textContent = hit.body;
+        body.style.whiteSpace = 'pre-wrap';
+        row.append(head,body); output.append(row);
+      }
+    } catch { output.textContent = 'بارگیری کامل نشد؛ اتصال را بررسی و دوباره تلاش کنید.'; }
+    finally { btn.disabled = input.disabled = false; }
+  };
+  input.onkeydown = e=>{ if (e.key==='Enter' && !e.isComposing) { e.preventDefault(); btn.click(); } };
+})();

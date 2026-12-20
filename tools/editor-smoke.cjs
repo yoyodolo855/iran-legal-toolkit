@@ -2,7 +2,7 @@
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args:['--disable-gpu'] });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [], requests = [];
@@ -14,6 +14,13 @@ const assert = require('node:assert/strict');
     });
     await page.goto('http://127.0.0.1:8080/#calc');
     assert(!requests.some(p => p.includes('suneditor')));
+    await page.click('#t-chat');
+    await page.locator('details:has(#bank-go) > summary').click();
+    await page.fill('#bank-query','ابطال رأی داور');
+    await page.click('#bank-go');
+    await page.locator('#bank-results summary').first().waitFor({timeout:45000});
+    assert.equal(await page.locator('#bank-results summary').count(),8);
+    await page.goto('http://127.0.0.1:8080/#calc');
     await page.evaluate(() => localStorage.setItem('ilt:doc', JSON.stringify('<p>حقوق</p><img src="https://example.org/blocked-image">')));
     await page.reload();
     await page.click('#t-edit');
