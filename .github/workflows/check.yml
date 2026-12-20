@@ -37,3 +37,5 @@ jobs:
           trap 'kill $!' EXIT
           export CHROME_BIN="$(command -v google-chrome)"
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/editor-smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/doclib-smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/casebook-smoke.cjs

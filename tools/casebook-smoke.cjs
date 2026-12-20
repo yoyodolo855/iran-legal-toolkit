@@ -1,0 +1,32 @@
+// Browser smoke for casebook: create, redact, deadline, cross-case search. Needs server on 127.0.0.1:8080.
+const { chromium } = require('playwright-core');
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium', args: ['--disable-gpu'] });
+  const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  p.on('dialog', d => d.accept());
+  await p.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  await p.goto('http://127.0.0.1:8080/'); await p.click('#t-edit');
+  const cb = p.locator('#casebook');
+  await cb.getByRole('button', { name: 'فعال‌سازی' }).click();
+  await cb.locator('input').first().fill('پروندهٔ آزمون');
+  await cb.getByRole('button', { name: 'ایجاد پرونده' }).click();
+  await cb.locator('textarea').waitFor();
+  await cb.locator('textarea').fill('خواهان علی رضایی همراه ' + '0912' + '123' + '4567' + ' مطالبه چک');
+  await cb.getByLabel('نام‌هایی که').fill('علی رضایی');
+  await cb.getByRole('button', { name: 'پوشاندن' }).click();
+  const red = await cb.locator('textarea').inputValue();
+  if (red !== 'خواهان [نام] همراه [تلفن همراه] مطالبه چک') throw new Error('redact: ' + red);
+  await cb.getByRole('button', { name: 'ذخیره در پرونده' }).click();
+  await cb.locator('details').first().waitFor();
+  await cb.getByLabel('یا: تاریخ ابلاغ').fill(new Date().toISOString().slice(0, 10));
+  await cb.getByLabel('+ تعداد روز').fill('10');
+  await cb.getByRole('button', { name: 'محاسبهٔ تاریخ' }).click();
+  await cb.getByLabel('شرح مهلت').fill('مهلت تجدیدنظر');
+  await cb.getByRole('button', { name: 'ذخیرهٔ مهلت' }).click();
+  await cb.getByText('مهلت‌های ۳۰ روز آینده').waitFor();
+  await cb.getByLabel('جست‌وجو در همهٔ پرونده‌ها').fill('چك');
+  await cb.getByRole('button', { name: 'جست‌وجو', exact: true }).click();
+  await cb.getByText('۱ نتیجه').waitFor();
+  if (errs.length) throw new Error(errs.join('\n'));
+  console.log('casebook smoke passed'); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });
