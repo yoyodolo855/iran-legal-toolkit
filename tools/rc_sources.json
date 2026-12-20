@@ -9,7 +9,7 @@
   "lease-1376": {"id": 92943, "approved": "1376/05/26"},
   "labor": {"id": 99612},
   "non-contentious": {"id": 90493},
-  "computer-crimes": {"id": 135717, "offset": 728, "why": "local text uses the Islamic Penal Code (Ta'zirat) numbering 729-782"},
+  "computer-crimes": {"id": 135717, "offset": 728, "skip": [[55, 56]], "why": "local text uses the Islamic Penal Code (Ta'zirat) numbering 729-782; articles 55-56 are the renumbering and repeal clauses"},
   "apartment": {"id": 95764},
   "consumer": {"id": 136112},
   "registration-text": {"id": 92284},
