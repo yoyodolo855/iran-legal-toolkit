@@ -218,4 +218,11 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
   #print-document table{border-collapse:collapse;max-width:100%}
   #print-document :is(td,th){border:1px solid;padding:4pt}
   #print-document tr{break-inside:avoid}
+  #print-document .print-hf{position:fixed;left:0;right:0;text-align:center;font-size:10pt;color:#444}
+  #print-document .print-header{top:0}
+  #print-document .print-footer{bottom:0}
 }
+.print-hf{display:none}
+.doclib{border-bottom:1px solid #0001}
+.doclib summary{cursor:pointer;font-weight:600}
+.doclib .grp{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}

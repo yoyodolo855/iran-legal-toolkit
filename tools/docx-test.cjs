@@ -2,8 +2,8 @@
 const assert = require('node:assert/strict');
 require('../docs/assets/docx.js');
 
-async function unpack(blocks) {
-  const blob = DOCX.build(blocks, 'عنوان <&>');
+async function unpack(blocks, opts) {
+  const blob = DOCX.build(blocks, 'عنوان <&>', opts);
   assert.equal(blob.type, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   const zip = Buffer.from(await blob.arrayBuffer());
   const end = zip.length - 22;
@@ -27,7 +27,7 @@ async function unpack(blocks) {
   assert.equal(files.size, zip.readUInt16LE(end + 10));
   const xml = name => files.get(name).toString();
   assert.match(xml('docProps/core.xml'), /عنوان &lt;&amp;&gt;/);
-  return { files, doc: xml('word/document.xml'), types: xml('[Content_Types].xml'),
+  return { xml, files, doc: xml('word/document.xml'), types: xml('[Content_Types].xml'),
     rels: xml('word/_rels/document.xml.rels'), numbering: xml('word/numbering.xml') };
 }
 
@@ -82,6 +82,15 @@ async function test() {
   assert.equal(bad.doc.match(/سند&quot;&lt;&amp;/g).length, invalid.length);
   assert.match(bad.doc, /\[تصویر\].*متن/);
   assert.match((await unpack([])).doc, /<w:body><w:p><w:pPr><w:bidi\/>/);
+  const hf = await unpack([{ type: 'p', runs: [{ text: 'بدنه' }] }], { header: 'دفتر <وکالت>', footer: 'محرمانه', pageNumbers: true });
+  assert.match(hf.xml('word/header1.xml'), /<w:hdr [^>]*>.*دفتر &lt;وکالت&gt;/);
+  assert.match(hf.xml('word/footer1.xml'), /محرمانه.*PAGE/);
+  assert.match(hf.doc, /<w:sectPr><w:headerReference w:type="default" r:id="rIdHF1"\/><w:footerReference w:type="default" r:id="rIdHF2"\/>/);
+  assert.match(hf.rels, /Id="rIdHF2"[^>]*\/footer" Target="footer1.xml"/);
+  assert.match(hf.types, /\/word\/header1.xml[^>]*header\+xml/);
+  const pn = await unpack([], { pageNumbers: true });
+  assert(!pn.files.has('word/header1.xml') && pn.files.has('word/footer1.xml'));
+  assert.doesNotMatch((await unpack([])).doc, /headerReference|footerReference/);
   console.log('DOCX package tests passed');
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

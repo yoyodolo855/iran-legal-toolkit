@@ -265,6 +265,23 @@
       </div>
     </div>
 
+    <details class="doclib pad" id="e-libbox">
+      <summary>سندهای من، سربرگ و پابرگ</summary>
+      <div class="field">
+        <label for="e-lib">سندهای ذخیره‌شده در همین مرورگر</label>
+        <select id="e-lib"><option value="">— سند فعلی (ذخیره‌نشده در فهرست) —</option></select>
+      </div>
+      <div class="grp">
+        <button class="btn ghost" type="button" id="e-save">ذخیره در فهرست</button>
+        <button class="btn ghost" type="button" id="e-saveas">ذخیره با نام تازه</button>
+        <button class="btn ghost" type="button" id="e-del">حذف از فهرست</button>
+      </div>
+      <div class="field"><label for="e-header">سربرگ (متن بالای هر صفحه)</label><input id="e-header" maxlength="300" autocomplete="off"></div>
+      <div class="field"><label for="e-footer">پابرگ (متن پایین هر صفحه)</label><input id="e-footer" maxlength="300" autocomplete="off"></div>
+      <label class="check sm"><input type="checkbox" id="e-pagenum"><span>شمارهٔ صفحه در پابرگ</span></label>
+      <p class="help">سربرگ، پابرگ و شمارهٔ صفحه در خروجی ورد و چاپ اعمال می‌شوند. سندها فقط در IndexedDB همین مرورگر ذخیره می‌شوند و با پاک کردن دادهٔ مرورگر از بین می‌روند؛ از سندهای مهم خروجی بگیرید.</p>
+    </details>
+
     <div id="doc" class="doc" contenteditable="true" spellcheck="true" dir="rtl" role="textbox" aria-multiline="true" aria-label="متن سند"></div>
 
     <div class="foot">
@@ -348,6 +365,7 @@
 <script src="assets/bank.js" defer></script>
 <script src="assets/citation-report.js" defer></script>
 <script src="assets/diyeh.js" defer></script>
+<script src="assets/doclib.js" defer></script>
 <script src="assets/lab.js" defer></script>
 <script src="assets/app.js" defer></script>
 </body>

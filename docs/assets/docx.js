@@ -108,7 +108,9 @@
       '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
   }
 
-  function build(blocks, title) {
+  // opts: {header:'text', footer:'text', pageNumbers:true}. Header/footer are plain centered text.
+  function build(blocks, title, opts) {
+    opts = opts || {};
     var lists = [], media = [], types = {}, rels = '', remaining = 20 * 1024 * 1024;
     function inline(r, width) {
       if (r.type !== 'image' && r.type !== 'img' && r.src == null) return r.text ? run(r) : '';
@@ -159,7 +161,24 @@
       if (b.type === 'image' || b.type === 'img') return paragraph({ runs: [b] }, pageWidth);
       return paragraph(b, pageWidth);
     }).join('');
-    var sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="709" w:footer="709" w:gutter="0"/><w:bidi/></w:sectPr>';
+    var hf = [], hfRefs = '';
+    function hfPart(kind, text, pageNo) {
+      text = String(text || '').trim().slice(0, 300);
+      if (!text && !pageNo) return;
+      var runs = text ? run({ text: text }) : '';
+      if (pageNo) runs += (text ? run({ text: ' — ' }) : '') + run({ text: 'صفحهٔ ' }) +
+        '<w:r><w:rPr><w:rtl/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:instrText xml:space="preserve"> PAGE \\* arabic </w:instrText></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:rtl/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>';
+      var tag = kind === 'header' ? 'hdr' : 'ftr', id = 'rIdHF' + (hf.length + 1), name = kind + '1.xml';
+      hf.push({ name: 'word/' + name, kind: kind, id: id, data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:' + tag + ' ' + NS + '><w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>' + runs + '</w:p></w:' + tag + '>' });
+      hfRefs += '<w:' + kind + 'Reference w:type="default" r:id="' + id + '"/>';
+    }
+    hfPart('header', opts.header, false);
+    hfPart('footer', opts.footer, !!opts.pageNumbers);
+    hf.forEach(function (h) {
+      rels += '<Relationship Id="' + h.id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + h.kind + '" Target="' + h.name.slice(5) + '"/>';
+      types['_' + h.kind] = '<Override PartName="/' + h.name + '" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.' + h.kind + '+xml"/>';
+    });
+    var sect = '<w:sectPr>' + hfRefs + '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1304" w:bottom="1440" w:left="1304" w:header="709" w:footer="709" w:gutter="0"/><w:bidi/></w:sectPr>';
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + NS + '><w:body>' + (body || '<w:p><w:pPr><w:bidi/></w:pPr></w:p>') + sect + '</w:body></w:document>';
 
     var lvl = function (ol) {
@@ -196,7 +215,7 @@
       { name: 'word/styles.xml', data: styles },
       { name: 'word/numbering.xml', data: numbering },
       { name: 'word/settings.xml', data: settings }
-    ].concat(media));
+    ].concat(hf.map(function (h) { return { name: h.name, data: h.data }; }), media));
   }
 
   /* ---------------- reader ---------------- */

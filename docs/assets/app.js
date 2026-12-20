@@ -897,11 +897,16 @@
     }, true);
   });
   $('#e-print').addEventListener('click', function () {
-    var paper = el('article', { id: 'print-document', dir: 'rtl' });
+    var h = hfOpts(), paper = el('article', { id: 'print-document', dir: 'rtl' });
     paper.innerHTML = doc.innerHTML;
-    document.body.append(paper);
+    // Fixed blocks repeat on each printed page in Chromium and Firefox; page numbers use @page margin boxes.
+    if (h.header) paper.prepend(el('div', { class: 'print-hf print-header', text: h.header }));
+    if (h.footer) paper.append(el('div', { class: 'print-hf print-footer', text: h.footer }));
+    var css = document.createElement('style');
+    css.textContent = h.pageNumbers ? '@page{@bottom-left{content:"صفحهٔ " counter(page);font:10pt Vazirmatn,Tahoma,sans-serif}}' : '';
+    document.head.append(css); document.body.append(paper);
     window.print();
-    paper.remove();
+    paper.remove(); css.remove();
   });
 
   // cleanup: each block's text nodes, rules applied per node so formatting survives
@@ -995,7 +1000,7 @@
     if (doc.querySelector('img,table,a,[style],s,sub,sup') && !confirm('تصاویر و قالب‌بندی پیشرفته در ورد حفظ نمی‌شوند و جدول به متن تبدیل می‌شود. برای حفظ ظاهر، چاپ را انتخاب کنید. ادامه می‌دهید؟')) return;
     var blocks = toBlocks();
     if (!blocks.some(function (b) { return b.type === 'table' || b.type === 'image' || b.runs.length; })) { toast('سند خالی است'); return; }
-    download(DOCX.build(blocks, baseName()), baseName() + '.docx'); setStatus('فایل ورد ساخته شد');
+    download(DOCX.build(blocks, baseName(), hfOpts()), baseName() + '.docx'); setStatus('فایل ورد ساخته شد');
   }
   $('#e-docx').addEventListener('click', saveDocx);
   $('#e-txt').addEventListener('click', function () { download(new Blob(['\ufeff' + plainText()], { type: 'text/plain;charset=utf-8' }), baseName() + '.txt'); });
@@ -1006,9 +1011,67 @@
     });
   });
   $('#e-new').addEventListener('click', function () {
-    if ((doc.innerText.trim() || doc.querySelector('img,table')) && !confirm('سند فعلی پاک شود؟ پیش از آن می‌توانید فایل ورد آن را بگیرید.')) return;
-    replaceDocument(document.createDocumentFragment()); fileName = 'سند'; autosave(); doc.focus();
+    if ((doc.innerText.trim() || doc.querySelector('img,table')) && !confirm(docId ? 'سند تازه باز شود؟ تغییرهای ذخیره‌نشده در فهرست از بین می‌روند.' : 'سند فعلی پاک شود؟ پیش از آن می‌توانید آن را در فهرست ذخیره کنید یا فایل ورد بگیرید.')) return;
+    replaceDocument(document.createDocumentFragment()); fileName = 'سند'; setDocId(''); autosave(); doc.focus();
   });
+
+  /* Multi-document library (IndexedDB via DocLib) + header/footer options. */
+  var hfBox = { header: $('#e-header'), footer: $('#e-footer'), pageNumbers: $('#e-pagenum') }, libSel = $('#e-lib'), docId = store.get('docId', '');
+  function hfOpts() {
+    return { header: hfBox.header ? hfBox.header.value.trim() : '', footer: hfBox.footer ? hfBox.footer.value.trim() : '', pageNumbers: !!(hfBox.pageNumbers && hfBox.pageNumbers.checked) };
+  }
+  function setHf(h) {
+    h = h || {};
+    if (hfBox.header) hfBox.header.value = h.header || '';
+    if (hfBox.footer) hfBox.footer.value = h.footer || '';
+    if (hfBox.pageNumbers) hfBox.pageNumbers.checked = !!h.pageNumbers;
+    store.set('hf', hfOpts());
+  }
+  function setDocId(id) { docId = id || ''; store.set('docId', docId); if (libSel) libSel.value = docId; }
+  if (hfBox.header) {
+    setHf(store.get('hf', {}));
+    [hfBox.header, hfBox.footer, hfBox.pageNumbers].forEach(function (i) { i.addEventListener('change', function () { store.set('hf', hfOpts()); }); });
+  }
+  function refreshLib() {
+    if (!window.DocLib || !libSel) return Promise.resolve();
+    return DocLib.list().then(function (items) {
+      libSel.replaceChildren(el('option', { value: '', text: '— سند فعلی (ذخیره‌نشده در فهرست) —' }));
+      items.forEach(function (d) { libSel.append(el('option', { value: d.id, text: d.name + ' · ' + new Date(d.updated).toLocaleDateString('fa-IR') })); });
+      libSel.value = items.some(function (d) { return d.id === docId; }) ? docId : '';
+      if (!libSel.value && docId) setDocId('');
+    }).catch(function (err) { setStatus(err.message); });
+  }
+  function saveLib(asNew) {
+    if (!window.DocLib) { toast('ذخیرهٔ محلی در دسترس نیست'); return; }
+    var name = fileName;
+    if (asNew || !docId) { name = prompt('نام سند:', baseName()); if (name === null) return; name = name.trim() || 'سند'; }
+    flushDraft();
+    DocLib.put({ id: asNew ? '' : docId, name: name, html: doc.innerHTML, hf: hfOpts() }).then(function (rec) {
+      fileName = rec.name; setDocId(rec.id); store.set('docName', fileName);
+      return refreshLib().then(function () { setStatus('«' + rec.name + '» در فهرست ذخیره شد'); toast('ذخیره شد'); });
+    }).catch(function (err) { toast(err.message || 'ذخیره ناموفق بود'); });
+  }
+  if (libSel) {
+    $('#e-save').addEventListener('click', function () { saveLib(false); });
+    $('#e-saveas').addEventListener('click', function () { saveLib(true); });
+    $('#e-del').addEventListener('click', function () {
+      if (!docId) { toast('سندی از فهرست انتخاب نشده است'); return; }
+      if (!confirm('این سند از فهرست حذف شود؟ متن فعلی در ویرایشگر می‌ماند.')) return;
+      DocLib.del(docId).then(function () { setDocId(''); return refreshLib(); }).then(function () { toast('از فهرست حذف شد'); });
+    });
+    libSel.addEventListener('change', function () {
+      var id = libSel.value;
+      if (!id) { setDocId(''); return; }
+      if ((doc.innerText.trim() || doc.querySelector('img,table')) && !confirm('سند انتخابی جایگزین متن فعلی شود؟ تغییرهای ذخیره‌نشده در فهرست از بین می‌روند.')) { libSel.value = docId; return; }
+      DocLib.get(id).then(function (d) {
+        if (!d) { toast('سند پیدا نشد'); return refreshLib(); }
+        var tmp = el('template'); tmp.innerHTML = d.html;
+        replaceDocument(sanitize(tmp.content)); fileName = d.name; setDocId(d.id); setHf(d.hf); autosave();
+        setStatus('«' + d.name + '» باز شد');
+      }).catch(function (err) { toast(err.message || 'باز کردن ناموفق بود'); });
+    });
+    refreshLib();
+  }
   $('#e-open').addEventListener('change', async function (e) {
     var f = e.target.files && e.target.files[0]; e.target.value = '';
     if (!f) return;
@@ -1019,7 +1082,7 @@
     try {
       if (/\.docx$/i.test(f.name)) fromBlocks(await DOCX.read(await f.arrayBuffer()));
       else { var text = await f.text(); fromBlocks(text.replace(/^\ufeff/, '').split(/\r?\n/).map(function (l) { var h = /^(#{1,3})\s+(.*)$/.exec(l); return h ? { type: 'h' + h[1].length, runs: [{ text: h[2] }] } : { type: 'p', runs: l ? [{ text: l }] : [] }; })); }
-      fileName = f.name; autosave();
+      fileName = f.name; setDocId(''); autosave();
       setStatus('«' + f.name + '» باز شد'); toast('فایل باز شد');
     } catch (err) { setStatus(''); toast(err.message || 'باز کردن فایل ناموفق بود'); }
   });
