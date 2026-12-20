@@ -33,7 +33,7 @@ ARTICLE = re.compile(r'\n\s*\u200c?ماده\s*(\d+)\s*[-–ـ]\s*')
 
 
 def text_of(page):
-    page = re.sub(r'<script.*?</script>|<style.*?</style>|<!--.*?-->', '', page, flags=re.S)
+    page = re.sub(r'<(script|style)\b.*?</\1>|<!--.*?-->', '', page, flags=re.S)
     page = re.sub(r'<br\s*/?>|</p>|</div>|</li>', '\n', page, flags=re.I)
     return html.unescape(re.sub(r'<[^>]+>', '', page)).replace('\r', '')
 

@@ -2,7 +2,7 @@ import unittest
 
 import rc_majlis as R
 
-PAGE = '''<html><body><script>var x='ماده 9 - نه';</script>
+PAGE = '''<html><body><style>.a{content:'ماده 9 - نه'}</style>
 <div>تاریخ تصویب:</div><div>1339/02/07</div><h2>جزئیات متن قانون</h2>
 <p>&zwnj;ماده 1 - هر کس بدون مجوز قانونی عمداً زیان بزند مسئول است.</p>
 <p>&zwnj;ماده 2 - دادگاه میزان زیان را<br>تعیین می&zwnj;کند.</p>
