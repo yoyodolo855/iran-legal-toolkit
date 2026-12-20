@@ -1,0 +1,23 @@
+{
+ "note": "Majlis Research Center law page IDs used by tools/rc_majlis.py. IDs were matched by title and approval date; re-check before relying on a new entry.",
+ "laws": {
+  "civil": {"id": 92778},
+  "civil-liability": {"id": 95202, "approved": "1339/02/07"},
+  "civil-procedure": {"id": 93305},
+  "commercial-code": {"id": 92349},
+  "lease-1356": {"id": 97570},
+  "lease-1376": {"id": 92943, "approved": "1376/05/26"},
+  "labor": {"id": 99612},
+  "non-contentious": {"id": 90493},
+  "computer-crimes": {"id": 135717},
+  "apartment": {"id": 95764},
+  "consumer": {"id": 136112},
+  "registration-text": {"id": 92284},
+  "transfer-anothers-property": {"id": 91864},
+  "civil-enforcement": {"id": 97591},
+  "partition": {"id": 97711},
+  "pre-sale": {"id": 790091},
+  "third-party-insurance": {"id": 968436},
+  "family": {"id": 840814}
+ }
+}
