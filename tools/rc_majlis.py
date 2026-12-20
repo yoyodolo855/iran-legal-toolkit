@@ -29,7 +29,7 @@ BASE = 'https://rc.majlis.ir/fa/law/show/'
 UA = 'iran-legal-toolkit-review/1.0 (+https://github.com/yoyodolo855/iran-legal-toolkit)'
 DIGITS = str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يكۀة', '01234567890123456789یکهه')
 FETCHED = []
-ARTICLE = re.compile(r'\n\s*\u200c?ماده\s*(\d+)\s*[-–ـ]\s*')
+ARTICLE = re.compile(r'\n\s*\u200c?ماده\s*\(?\s*(\d+)\s*\)?\s*\(?\s*[-–ـ]\s*')
 
 
 def text_of(page):
@@ -51,6 +51,24 @@ def parse(page):
     for i in range(1, len(parts) - 1, 2):
         out.setdefault(int(parts[i]), parts[i + 1].strip())
     return (m.group(1) if m else None), out
+
+
+HEADING = re.compile(r'\u200c(?:باب|فصل|مبحث|کتاب|قسمت)(?:\s|$)')
+SOURCE_NOTE = re.compile(r'\((?:متن )?از (?:سایت |متن رسمی )?مرکز پژوهش‌های مجلس[^)]*\)')
+
+
+def strip_official(body):
+    """Drop chapter/section headings that the page prints after an article.
+
+    A trailing run is removed only when it starts with a heading word and every
+    following non-empty line is also a ZWNJ-prefixed heading line.
+    """
+    lines = body.strip().split('\n')
+    for i, line in enumerate(lines):
+        if HEADING.match(line.strip()) and all(
+                x.strip().startswith('\u200c') for x in lines[i:] if x.strip()):
+            return '\n'.join(lines[:i]).strip()
+    return body.strip()
 
 
 def norm(s):
@@ -75,7 +93,7 @@ def compare(local, official, threshold=0.97):
     extra = sorted(set(loc) - set(official))
     differ = []
     for n in sorted(set(loc) & set(official)):
-        a, b = norm(loc[n]), norm(official[n])
+        a, b = norm(re.sub(r'(?m)^#+ .*$', '', SOURCE_NOTE.sub('', loc[n]))), norm(strip_official(official[n]))
         # Local bodies may carry notes/amendments after the official text.
         a = a[:len(b) + 40]
         ratio = difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
@@ -151,6 +169,9 @@ def main(argv=None):
         src = sources[key]
         date, official = parse(fetch(src['id'], Path(a.cache) if a.cache else None))
         local = json.loads((LAWS / f'{key}.json').read_text(encoding='utf-8'))['articles']
+        shift = src.get('offset', 0)
+        official = {n + shift: b for n, b in official.items()
+                    if not any(lo <= n <= hi for lo, hi in src.get('skip', []))}
         r = compare(local, official)
         r.update({'url': BASE + str(src['id']), 'approved': date})
         if src.get('approved') and date != src['approved']:

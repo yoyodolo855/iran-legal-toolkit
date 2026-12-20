@@ -16,6 +16,11 @@ class RcMajlisTest(unittest.TestCase):
         self.assertEqual(sorted(arts), [1, 2])
         self.assertIn('تعیین', arts[2])
 
+    def test_strip_heading(self):
+        body = 'متن ماده\nادامه\n\u200cباب سوم\n\n\u200cشرکتهای تجارتی'
+        self.assertEqual(R.strip_official(body), 'متن ماده\nادامه')
+        self.assertEqual(R.strip_official('در این فصل\nادامه'), 'در این فصل\nادامه')
+
     def test_compare(self):
         _, arts = R.parse(PAGE)
         local = [['مادهٔ ۱', 'هر کس بدون مجوز قانونی عمدا زیان بزند مسئول است.'],
