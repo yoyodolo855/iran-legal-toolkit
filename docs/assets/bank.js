@@ -49,34 +49,38 @@
     }
     return {add,query,size:()=>rows.length};
   }
-  window.LocalBank = {build};
-  if (typeof document === 'undefined') return;
-  const btn = document.getElementById('bank-go');
-  if (!btn) return;
-  const input = document.getElementById('bank-query'), output = document.getElementById('bank-results');
-  let bank;
+  // One shared index for the search panel and the chat, built on first use.
+  let shared;
   async function get(path) {
     const res = await fetch('data/'+path, {credentials:'omit',redirect:'error'});
     if (!res.ok) throw Error('data');
     return res.json();
   }
-  async function load() {
-    const manifest = await get('manifest.json'), next = build();
-    const queue = ['laws','rulings'].flatMap(kind=>manifest[kind].map(({key})=>kind+'/'+key+'.json'));
-    for (let i=0; i<queue.length; i+=3) {
-      output.textContent = 'نمایه‌سازی محلی: '+i+' از '+queue.length;
-      const batch = queue.slice(i,i+3);
-      const data = await Promise.all(batch.map(get));
-      batch.forEach((path,j)=>next.add(path,data[j]));
-    }
-    bank = next;
+  function load(progress) {
+    if (!shared) shared = (async function () {
+      const manifest = await get('manifest.json'), next = build();
+      const queue = ['laws','rulings'].flatMap(kind=>manifest[kind].map(({key})=>kind+'/'+key+'.json'));
+      for (let i=0; i<queue.length; i+=3) {
+        if (progress) progress(i, queue.length);
+        const batch = queue.slice(i,i+3);
+        const data = await Promise.all(batch.map(get));
+        batch.forEach((path,j)=>next.add(path,data[j]));
+      }
+      return next;
+    })().catch(e=>{ shared = null; throw e; });
+    return shared;
   }
+  window.LocalBank = {build, load, loaded:()=>!!shared};
+  if (typeof document === 'undefined') return;
+  const btn = document.getElementById('bank-go');
+  if (!btn) return;
+  const input = document.getElementById('bank-query'), output = document.getElementById('bank-results');
   btn.onclick = async function () {
     const q = input.value.trim();
     if (!q || btn.disabled) return;
     btn.disabled = input.disabled = true;
     try {
-      if (!bank) await load();
+      const bank = await load((i,n)=>{ output.textContent = 'نمایه‌سازی محلی: '+i+' از '+n; });
       const hits = bank.query(q);
       output.textContent = hits.length+' نتیجه از '+bank.size().toLocaleString('fa-IR')+' مدخل؛ شباهت متنی به معنی اعتبار حقوقی نیست. متن‌های اسکن‌شده ممکن است خطا داشته باشند.';
       for (const hit of hits) {

@@ -102,6 +102,7 @@
       <label>عبارت مورد جست‌وجو <input id="bank-query" type="search" maxlength="240" autocomplete="off"></label>
       <button id="bank-go" type="button" class="btn ghost">جست‌وجو در کل بانک</button>
       <div id="bank-results" role="status" style="overflow-wrap:anywhere"></div>
+      <label class="check"><input type="checkbox" id="bank-chat" autocomplete="off"> افزودن نزدیک‌ترین مواد و آرای کل بانک به منابع چت (نمایه در همین مرورگر ساخته می‌شود؛ فقط متن منابع یافته‌شده همراه پرسش به مدل می‌رود)</label>
     </details>
     <details class="trace">
       <summary>آزمایشگاه مدل‌ها و جست‌وجوی معنایی</summary>
@@ -110,7 +111,7 @@
       <button id="lab-check" type="button" class="btn ghost">بررسی اتصال Worker</button>
       <p id="lab-state" role="status">سرویس اختیاری هنوز بررسی نشده است.</p>
       <label class="check"><input type="checkbox" id="semantic" disabled autocomplete="off"> بازچینی معنایی: ارسال جداگانهٔ بخشی از پرسش و مواد به Workers AI حتی با مدل دیگر (به‌جز حالت متن ماده)</label>
-      <p>امتیاز انتخاب خودکار Kilo بر اساس خوانایی و زمان در همین صفحه است، نه اعتبار حقوقی. هشدارها فقط تطبیق برخی شماره‌های صریح با منابع ارسالی را بررسی می‌کنند.</p>
+      <p>امتیاز انتخاب خودکار Kilo بر اساس خوانایی و زمان در همین صفحه است، نه اعتبار حقوقی. هشدارها فقط حضور شماره‌های صریح ماده و رأی، رقم‌های دارای واحد، تاریخ‌ها و وضعیت منسوخ را در منابع ارسالی بررسی می‌کنند، نه درستی تفسیر.</p>
     </details>
     <p class="plugin-badge" id="plugin-badge" hidden></p>
     <p class="note warn"><strong>این گفت‌وگو نسخهٔ زندهٔ پلاگین است:</strong> در حالت‌های با پلاگین، دستور اصلی، منابع یافت‌شده و بخشی از سابقهٔ همین چت به مدل ارسال می‌شود. مدل‌های «بدون ورود» از درگاه <a href="https://kilo.ai" rel="noopener" target="_blank">Kilo</a> بدون ثبت‌نام کار می‌کنند ولی سقف درخواست دارند (حدود ۲۰۰ درخواست در ساعت برای هر IP) و ارائه‌دهنده ممکن است از پیام‌ها برای آموزش مدل استفاده کند؛ پس نام، کد ملی یا شمارهٔ پرونده ننویسید. <a href="https://puter.com" rel="noopener" target="_blank">Puter</a> اختیاری است و ورود می‌خواهد. این سایت کلید یا حسابی از شما نمی‌گیرد.</p>

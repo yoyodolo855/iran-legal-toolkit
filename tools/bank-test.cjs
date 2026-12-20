@@ -19,5 +19,5 @@ const hits = questions.map(({question,law,evidence})=>bank.query(question).findI
   row.path==='laws/'+law+'.json' && clean(row.body).includes(clean(evidence))));
 console.log('Indexed',size,'of',m.laws.length+m.rulings.length,'collections; no law hint. Top 3 / 8 / total:',
   hits.filter(n=>n>=0 && n<3).length,hits.filter(n=>n>=0).length,hits.length);
-assert(hits.filter(n=>n>=0 && n<3).length>=80);
-assert(hits.filter(n=>n>=0).length>=91);
+assert(hits.filter(n=>n>=0 && n<3).length>=101);
+assert(hits.filter(n=>n>=0).length>=124);

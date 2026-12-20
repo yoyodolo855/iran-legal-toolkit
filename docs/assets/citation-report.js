@@ -94,10 +94,69 @@
     }
   }
 
+  // Persian number words (up to the thousands) as digits, so «بیست روز» supports "20 روز".
+  const units = {یک:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,شیش:6,هفت:7,هشت:8,نه:9};
+  const teens = {ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,پونزده:15,شانزده:16,هفده:17,هجده:18,هیجده:18,نوزده:19};
+  const tens = {بیست:20,سی:30,چهل:40,پنجاه:50,شصت:60,هفتاد:70,هشتاد:80,نود:90};
+  const hundreds = {صد:100,یکصد:100,دویست:200,سیصد:300,چهارصد:400,پانصد:500,ششصد:600,هفتصد:700,هشتصد:800,نهصد:900};
+  const words = Object.assign({}, units, teens, tens, hundreds);
+  function wordNumbers(text) {
+    const out = [];
+    const re = new RegExp('(?:^|[^آ-ی])((?:(?:' + Object.keys(words).sort((a, b) => b.length - a.length).join('|') +
+      '|هزار|میلیون|میلیارد)(?: و |\\s)?)+)(?![آ-ی])', 'g');
+    for (const match of text.matchAll(re)) {
+      let total = 0, part = 0;
+      for (const w of match[1].trim().split(/ و | /)) {
+        if (w === 'هزار' || w === 'میلیون' || w === 'میلیارد') {
+          total += (part || 1) * (w === 'هزار' ? 1e3 : w === 'میلیون' ? 1e6 : 1e9); part = 0;
+        } else if (words[w]) part += words[w];
+      }
+      if (total + part) out.push(String(total + part));
+    }
+    return out;
+  }
+  function numbers(text) {
+    const set = new Set(wordNumbers(text));
+    for (const m of text.replace(/(\d)[,،٬](?=\d{3}(?!\d))/g, '$1').matchAll(/\d+(?:[.\/٫]\d+)*/g)) {
+      set.add(m[0]);
+      for (const part of m[0].split(/[\/.٫]/)) set.add(String(Number(part)));
+    }
+    return set;
+  }
+  // Explicit quantities and dates in the answer must appear somewhere in the sources.
+  function checkFigures(text, passages, warnings) {
+    const pool = numbers(passages.join('\n'));
+    const plain = text.replace(/(\d)[,،٬](?=\d{3}(?!\d))/g, '$1');
+    const unit = /(?:^|[^\d\/])(\d{1,13})(?: ?(میلیون|میلیارد|هزار))? ?(روز|ماه|سال|ساعت|هفته|ریال|تومان|درصد)(?![آ-ی])/g;
+    for (const m of plain.matchAll(unit)) {
+      if (warnings.size >= 20) break;
+      const scale = m[2] === 'هزار' ? 1e3 : m[2] === 'میلیون' ? 1e6 : m[2] === 'میلیارد' ? 1e9 : 1;
+      const n = Number(m[1]) * scale;
+      // Calendar years ("سال ۱۴۰۳") and small counts like «۱ ماه» are not figures to verify.
+      if (m[3] === 'سال' && n >= 1300 && n <= 1500) continue;
+      if (n <= 1) continue;
+      const ok = pool.has(String(n)) || (m[3] === 'تومان' && pool.has(String(n * 10)));
+      if (!ok) warnings.add('رقم «' + fa(m[1] + (m[2] ? ' ' + m[2] : '') + ' ' + m[3]) + '» در منابع بازیابی‌شده پیدا نشد؛ مهلت یا مبلغ را با متن رسمی تطبیق دهید.');
+      else if (m[3] === 'تومان' && !pool.has(String(n)))
+        warnings.add('مبلغ «' + fa(m[1] + ' تومان') + '» در منابع به ریال آمده است؛ واحد پول را بررسی کنید.');
+    }
+    for (const m of plain.matchAll(/(?:^|[^\d\/])(1[34]\d\d)[\/.-](\d{1,2})[\/.-](\d{1,2})(?![\d\/])/g)) {
+      if (warnings.size >= 20) break;
+      const pad = x => x.padStart(2, '0');
+      const ok = passages.some(body => {
+        const b = body.replace(/(\d+)[\/.-](\d+)[\/.-](\d+)/g, (_, y, mo, d) => y + '/' + pad(mo) + '/' + pad(d));
+        return b.indexOf(m[1] + '/' + pad(m[2]) + '/' + pad(m[3])) >= 0 || b.indexOf(pad(m[3]) + '/' + pad(m[2]) + '/' + m[1]) >= 0;
+      });
+      if (!ok) warnings.add('تاریخ «' + fa(m[1] + '/' + m[2] + '/' + m[3]) + '» در منابع بازیابی‌شده پیدا نشد.');
+    }
+  }
+  const fa = s => s.replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  const repealedText = /^[ (\[]*(?:منسوخ|ملغی|ملغا|حذف شد|نسخ شد)/;
+
   // Presence in the retrieved set only, not support for an interpretation.
   window.citationReport = function (answer, src) {
-    const found = new Set();
-    const passages = [];
+    const found = new Set(), repealed = new Set();
+    const passages = [], figures = [];
     function record(label, law) {
       found.add(label);
       if (law) found.add(label + ' ' + law);
@@ -106,6 +165,7 @@
       const title = normalize(source?.title, 512);
       const body = normalize(source?.text, 16000);
       passages.push(body);
+      figures.push(title, body);
       // Only the item label identifies the decision; the body can cite others.
       decisions(title.replace(/\d+ (?:تا|–|-) \d+/g, '…'), record);
       const law = lawName(title);
@@ -114,6 +174,7 @@
       scan(title, law, (label, name) => {
         numbered = true;
         record(label, name);
+        if (repealedText.test(body)) repealed.add(name ? label + ' ' + name : label);
       });
       if (!numbered) scan(body, law, record);
     }
@@ -121,14 +182,15 @@
     const text = normalize(answer, 32000);
     function check(label, law) {
       const key = law ? label + ' ' + law : label;
-      if (!found.has(key) && warnings.size < 20) {
-        const display = key.replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
-        warnings.add('ارجاع به «' + display + '» در منابع بازیابی‌شده پیدا نشد.');
-      }
+      if (warnings.size >= 20) return;
+      if (!found.has(key)) warnings.add('ارجاع به «' + fa(key) + '» در منابع بازیابی‌شده پیدا نشد.');
+      else if (repealed.has(key) || (!law && [...repealed].some(r => r.startsWith(label + ' '))))
+        warnings.add('«' + fa(key) + '» در منبع بازیابی‌شده منسوخ یا حذف‌شده درج شده است؛ متن جایگزین یا قانون لاحق را بررسی کنید.');
     }
     scan(text, '', check);
     decisions(text, check);
     checkQuotes(text, passages, warnings);
+    checkFigures(text, figures, warnings);
     return [...warnings];
   };
 })();

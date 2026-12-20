@@ -194,6 +194,7 @@
     await loadBase();
     var exact = await window.LegalSearch.lookup(q, manifest, getJson);
     exact.forEach(function (s) { s.text = articleBody(s.text); });
+    retrieve.exact = exact.length > 0;
     if (exact.length) return exact.map(function (s) { s.url = new URL(s.url, location.href).href; return s; });
     var nq = norm(q), keys = topics(nq), hits = [];
     var tokens = nq.split(/[^\p{L}\p{N}]+/u).filter(function (t) { return t.length > 2 && STOP.indexOf(t) < 0; });
@@ -267,6 +268,23 @@
       if (rw) rw[1].forEach(function (w) { if (nq.indexOf(norm(w)) >= 0) s += 3; });
       return { r: r, s: s };
     }).filter(function (x) { return x.s >= 3; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 3);
+  }
+  // Optional: rows from the local whole-bank index that the topic routing above missed.
+  // Built in the browser; the question is not sent anywhere for this step.
+  async function addBank(q, src, p) {
+    if (!window.LocalBank || !window.LocalBank.load) return src;
+    try {
+      var bank = await window.LocalBank.load(function (i, n) { p.textContent = 'نمایه‌سازی محلی کل بانک: ' + i.toLocaleString('fa-IR') + ' از ' + n.toLocaleString('fa-IR'); });
+      var seen = {}, out = src.slice();
+      src.forEach(function (s) { seen[norm(s.title)] = 1; });
+      bank.query(q, 6).forEach(function (h) {
+        var title = h.title + ' — ' + h.label;
+        if (seen[norm(title)] || out.length >= 10) return;
+        seen[norm(title)] = 1;
+        out.push({ title: 'جست‌وجوی کل بانک: ' + title, text: String(h.body).slice(0, 2500), url: DATA + h.path });
+      });
+      return out;
+    } catch (x) { return src; }
   }
   async function searchRulings(nq, tokens, nums, lawHits) {
     var keys = ruleKeys(nq), out = [];
@@ -586,6 +604,7 @@
     try {
       var start = performance.now(), semantic = $('#semantic').checked;
       var src = await retrieve(q); showPlugin();
+      if ($('#bank-chat').checked && !retrieve.exact) src = await addBank(q, src, p);
       var ranked = semantic && await window.Lab.rank(q, src);
       var timing = 'بازیابی: ' + Math.round(performance.now() - start).toLocaleString('fa-IR') + ' میلی‌ثانیه · ' + (ranked ? 'بازچینی معنایی' : 'ترتیب محلی');
       var instruction = $('#chat-mode').selectedOptions[0].dataset.task || '';

@@ -79,6 +79,13 @@ async function main() {
   const corpus = ['سند '.repeat(1) + 'متن '.repeat(80), 'سند', 'سند سند', 'سند', 'رهن سند'].map((t,i) => [i,t]);
   assert.deepEqual(rank(corpus, ['سند','رهن']).map(a => a[0]), [4,2,1]);
   assert.ok(rank(civil, ['قراردادهای', 'خصوصی']).includes(civil[9]));
+  const { tokens } = window.LegalSearch;
+  // New term groups: whole-word synonyms and two fixed phrases.
+  assert.deepEqual(tokens('اشتباهی'), tokens('اشتباه'));
+  assert.deepEqual(tokens('استخدام'), tokens('گماردن'));
+  assert.deepEqual(tokens('تمام شدن مدت'), tokens('انقضا مدت'));
+  assert.deepEqual(tokens('در نظر بگیرد'), tokens('مراعات'));
+  assert.notDeepEqual(tokens('کار'), tokens('کارگر'));
   assert.ok(checks >= 100);
   console.log(checks + ' exact checks, ambiguity and ranking tests passed');
 }

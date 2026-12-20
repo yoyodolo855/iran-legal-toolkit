@@ -49,4 +49,14 @@ assert.equal(verify('“' + quote.replace('است', 'نیست') + '”').length,
 assert.equal(report('"' + quote + '"', [{ text: quote.slice(0, 12) }, { text: quote.slice(12) }]).length, 1);
 assert.equal(report('«' + quote + ' ۱۲»', [{ text: quote + ' ۱۲۰' }]).length, 1);
 assert.equal(report('«' + quote + '»', [{ title: quote }]).length, 1);
+// Figures, dates, toman/rial and repealed articles.
+const fees = [{ title: 'قانون مدنی — مادهٔ ۹۴۷', text: 'حذف شد (اصلاحی مطابق قانون ۱۳۸۷)' },
+  { title: 'قانون کار — مادهٔ ۶۴', text: 'مرخصی سالانه بیست و شش روز است. هزینه ۱٬۴۴۵٬۶۰۰ ریال. مصوب 1369/08/29 و ۱۰ درصد' }];
+const fig = answer => report(answer, fees);
+assert.deepEqual(fig('مرخصی ۲۶ روز است و هزینه ۱۴۴۵۶۰۰ ریال و ۱۰ درصد، مصوب ۱۳۶۹/۸/۲۹ در سال ۱۴۰۳.'), []);
+assert.match(fig('مهلت ۲۰ روز است.')[0], /۲۰ روز.*پیدا نشد/);
+assert.match(fig('۱۴۴۵۶۰ تومان')[0], /واحد پول/);
+assert.match(fig('تاریخ ۱۳۶۹/۰۹/۲۹')[0], /تاریخ/);
+assert.match(fig('ماده ۹۴۷ قانون مدنی')[0], /منسوخ یا حذف/);
+assert.deepEqual(fig('ماده ۶۴ قانون کار'), []);
 console.log('citation-report tests passed');
