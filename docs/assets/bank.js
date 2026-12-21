@@ -51,14 +51,18 @@
   }
   // One shared index for the search panel and the chat, built on first use.
   let shared;
+  let version = '';
   async function get(path) {
-    const res = await fetch('data/'+path, {credentials:'omit',redirect:'error'});
+    const manifest = path === 'manifest.json';
+    const res = await fetch('data/'+path+(!manifest && version ? '?v='+encodeURIComponent(version) : ''),
+      {credentials:'omit',redirect:'error',cache: manifest ? 'no-cache' : 'default'});
     if (!res.ok) throw Error('data');
     return res.json();
   }
   function load(progress) {
     if (!shared) shared = (async function () {
       const manifest = await get('manifest.json'), next = build();
+      version = manifest.version || '';
       const queue = ['laws','rulings'].flatMap(kind=>manifest[kind].map(({key})=>kind+'/'+key+'.json'));
       for (let i=0; i<queue.length; i+=3) {
         if (progress) progress(i, queue.length);

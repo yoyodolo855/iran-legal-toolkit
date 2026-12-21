@@ -114,6 +114,12 @@ def main():
     dump(os.path.join(OUT, "guides.json"), guides)
     dump(os.path.join(OUT, "manifest.json"), {"version": version, "laws": laws, "rulings": rulings, "guides": sorted(guides)})
     shutil.copy(os.path.join(ROOT, "portable", "system-prompt-mini.md"), os.path.join(OUT, "system-prompt.md"))
+    # Browsers keep scripts for a while; a version query makes a release load the new code at once.
+    index = os.path.join(ROOT, "docs", "index.html")
+    html = open(index, encoding="utf-8").read()
+    stamped = re.sub(r'((?:src|href)="assets/[\w.-]+\.(?:js|css))(?:\?v=[\w.-]*)?"', lambda m: f'{m.group(1)}?v={version}"', html)
+    if stamped != html:
+        open(index, "w", encoding="utf-8").write(stamped)
     size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) for f in fs)
     print(f"web data: {len(laws)} laws, {len(rulings)} ruling files, {len(guides)} guide files, {size // 1024} KB")
 

@@ -32,10 +32,21 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
   var cache = {};
+  // manifest.json is always revalidated (cheap ETag check); every other data file is keyed by
+  // the manifest version, so a new release never reuses an old cached copy.
+  function fetchData(path, opts) {
+    return fetch(DATA + path, opts).then(function (r) {
+      if (!r.ok) throw new Error('دریافت ' + path + ' ناموفق بود'); return r;
+    });
+  }
+  function dataVersion() {
+    return getJson('manifest.json').then(function (m) { return encodeURIComponent(m.version || ''); }, function () { return ''; });
+  }
   function getJson(path) {
-    if (!cache[path]) cache[path] = fetch(DATA + path, { cache: 'force-cache' }).then(function (r) {
-      if (!r.ok) throw new Error('دریافت ' + path + ' ناموفق بود'); return r.json();
-    }).catch(function (e) { delete cache[path]; throw e; });
+    if (!cache[path]) cache[path] = (path === 'manifest.json'
+      ? fetchData(path, { cache: 'no-cache' })
+      : dataVersion().then(function (v) { return fetchData(path + (v ? '?v=' + v : ''), { cache: v ? 'force-cache' : 'no-cache' }); })
+    ).then(function (r) { return r.json(); }).catch(function (e) { delete cache[path]; throw e; });
     return cache[path];
   }
 
@@ -177,7 +188,7 @@
   async function loadBase() {
     if (manifest) return;
     var r = await Promise.all([getJson('manifest.json'), getJson('guides.json'),
-      fetch(DATA + 'system-prompt.md', { cache: 'force-cache' }).then(function (x) { return x.ok ? x.text() : ''; })]);
+      dataVersion().then(function (v) { return fetch(DATA + 'system-prompt.md?v=' + v, { cache: 'force-cache' }); }).then(function (x) { return x.ok ? x.text() : ''; }, function () { return ''; })]);
     manifest = r[0]; guides = r[1]; systemPrompt = r[2];
   }
   var STOP = ['است', 'چند', 'چه', 'چطور', 'چگونه', 'آیا', 'برای', 'این', 'آن', 'از', 'که', 'را', 'با', 'در', 'به', 'می', 'هست', 'باید', 'کنم', 'کند', 'کرد', 'شود', 'دارد', 'دارم', 'یک', 'هم', 'تا', 'اگر', 'من', 'ما'];
