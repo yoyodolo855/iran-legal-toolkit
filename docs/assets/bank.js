@@ -70,7 +70,34 @@
     })().catch(e=>{ shared = null; throw e; });
     return shared;
   }
-  window.LocalBank = {build, load, loaded:()=>!!shared};
+  // Staged routing (data/route.json, ~0.5 MB, no article text): pick the likely laws first,
+  // then the caller ranks articles inside those laws only. Nothing leaves the browser.
+  function router(map) {
+    const T = window.LegalSearch.tokens;
+    const laws = (map && map.laws || []).map(l=>{
+      const w = new Map();
+      for (const pair of String(l.terms||'').split(' ')) {
+        const i = pair.lastIndexOf(':'), t = T(pair.slice(0,i))[0];
+        if (t) w.set(t,(w.get(t)||0) + Number(pair.slice(i+1)));
+      }
+      return {key:l.key, title:l.title, len:l.length||1, w, head:new Set(T(l.title+' '+(l.outline||[]).map(o=>o[1]).join(' ')))};
+    });
+    const df = new Map(), n = laws.length;
+    for (const l of laws) for (const t of new Set([...l.w.keys(),...l.head])) df.set(t,(df.get(t)||0)+1);
+    return function route(text, limit = 3) {
+      const terms = [...new Set(T(text))];
+      return laws.map(l=>{
+        let score = 0;
+        for (const t of terms) {
+          const idf = Math.log((n+1)/((df.get(t)||0)+0.5)), c = l.w.get(t);
+          if (c) score += idf*Math.log1p(c/l.len*10000);
+          if (l.head.has(t)) score += idf*5;
+        }
+        return {key:l.key, title:l.title, score};
+      }).filter(r=>r.score>0).sort((a,b)=>b.score-a.score || (a.key<b.key?-1:1)).slice(0,limit);
+    };
+  }
+  window.LocalBank = {build, load, loaded:()=>!!shared, router};
   if (typeof document === 'undefined') return;
   const btn = document.getElementById('bank-go');
   if (!btn) return;

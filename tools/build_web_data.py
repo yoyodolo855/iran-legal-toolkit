@@ -7,10 +7,13 @@ Writes docs/data/:
   laws/<key>.json        one law: {"key","title","head","articles":[[label, text], ...]}
   rulings/<name>.json    one rulings file split the same way (## headings)
   system-prompt.md       the short system prompt for the chat
+  route.json             staged-routing map: per law its heading outline and characteristic words
+                         (no article bodies), so the chat can pick laws without loading the whole bank
 
 The browser loads manifest + guides once, then fetches only the law or ruling files a question needs.
 """
-import importlib.util, json, os, re, shutil, sys
+import importlib.util, json, math, os, re, shutil, sys, unicodedata
+from collections import Counter
 
 sys.dont_write_bytecode = True
 
@@ -30,6 +33,39 @@ def split(text):
     return head.strip(), arts
 
 
+ROUTE_TERMS = 600
+TRANS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يىكأإآۀة", "01234567890123456789یی" "کااا" "هه")
+DROP = re.compile("[\u0640\u064b-\u065f\u0670\u200e\u200f]")
+
+
+def norm_words(text):
+    # Mirrors normalize() in docs/assets/legal-search.js; the browser canonicalises each word again.
+    text = DROP.sub("", unicodedata.normalize("NFC", text).lower().translate(TRANS))
+    return re.findall(r"[^\W_]+", text)
+
+
+def route_map(laws):
+    stats = []
+    for key, title, head, arts in laws:
+        counts, outline = Counter(), []
+        for line in re.findall(r"^#{2,6} .+$", head, re.M):
+            outline.append([len(line) - len(line.lstrip("#")), line.lstrip("# ").strip()[:160], 0])
+        for i, (label, body) in enumerate(arts):
+            counts.update(w for w in norm_words(re.split(r"\n#{1,6} ", body)[0]) if len(w) > 1 and not w.isdigit())
+            # A heading inside a record opens the section that starts with the next record.
+            for line in re.findall(r"^#{2,6} .+$", body, re.M):
+                outline.append([len(line) - len(line.lstrip("#")), line.lstrip("# ").strip()[:160], i + 1])
+        stats.append((key, title, outline, counts, sum(counts.values()) or 1))
+    df = Counter(w for *_, counts, _ in stats for w in counts)
+    n = len(stats)
+    out = []
+    for key, title, outline, counts, total in stats:
+        best = sorted(counts, key=lambda w: (-counts[w] / total * math.log((n + 1) / (df[w] + 0.5)), w))[:ROUTE_TERMS]
+        out.append({"key": key, "title": title, "length": total, "outline": outline,
+                    "terms": " ".join(f"{w}:{counts[w]}" for w in sorted(best))})
+    return {"version": 1, "laws": out}
+
+
 def dump(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -43,13 +79,14 @@ def main():
     version = json.load(open(os.path.join(PLUGIN, "plugin.json"), encoding="utf-8"))["version"]
     shutil.rmtree(OUT, ignore_errors=True)
 
-    laws = []
+    laws, routed = [], []
     for key, fn in fa.LAWS.items():
         text = open(os.path.join(LT, "references", fn), encoding="utf-8").read()
         title = text.splitlines()[0].lstrip("# ").strip()
         head, arts = split(text)
         dump(os.path.join(OUT, "laws", key + ".json"), {"key": key, "title": title, "head": head, "articles": arts})
         laws.append({"key": key, "title": title, "articles": len(arts)})
+        routed.append((key, title, head, arts))
 
     rulings = []
     for fn in sorted(os.listdir(os.path.join(LT, "rulings"))):
@@ -60,6 +97,7 @@ def main():
         dump(os.path.join(OUT, "rulings", name + ".json"), {"key": name, "title": title, "head": head, "articles": arts})
         rulings.append({"key": name, "title": title, "items": len(arts)})
 
+    dump(os.path.join(OUT, "route.json"), route_map(routed))
     guides = {}
     for skill in sorted(os.listdir(SK)):
         if skill == "iran-law-texts":

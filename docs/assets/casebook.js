@@ -2,8 +2,50 @@
 (() => {
   'use strict';
 
+  // Validate a backup file. Throws Error('backup') on anything unexpected; returns clean copies.
+  const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+  function readBackup(text) {
+    let data;
+    try { data = JSON.parse(String(text).replace(/^\ufeff/, '')); } catch { throw new Error('backup'); }
+    if (!data || data.version !== 1 || !Array.isArray(data.cases) || data.cases.length > 5000) throw new Error('backup');
+    const str = (v, max) => { if (typeof v !== 'string' || v.length > max) throw new Error('backup'); return v; };
+    const list = (v, kind) => {
+      if (v === undefined && kind === 'deadline') return [];
+      if (!Array.isArray(v) || v.length > 20000) throw new Error('backup');
+      return v.map(e => {
+        if (!e || typeof e !== 'object') throw new Error('backup');
+        const out = { text: str(e.text, 5e6), createdAt: str(e.createdAt, 40) };
+        if (!Number.isFinite(Date.parse(out.createdAt))) throw new Error('backup');
+        if (kind === 'deadline') {
+          out.due = str(e.due, 10);
+          if (!ISO_DAY.test(out.due) || !Number.isFinite(Date.parse(out.due))) throw new Error('backup');
+        }
+        if (kind === 'document') out.source = e.source === 'ocr' ? 'ocr' : 'text';
+        return out;
+      });
+    };
+    return data.cases.map(c => {
+      if (!c || typeof c !== 'object') throw new Error('backup');
+      const name = str(c.name, 100).trim();
+      if (!name) throw new Error('backup');
+      return { id: str(c.id, 100), name, documents: list(c.documents, 'document'), notes: list(c.notes, 'note'),
+        deadlines: list(c.deadlines, 'deadline').sort((a, b) => a.due.localeCompare(b.due)) };
+    });
+  }
+
   function change(cases, action) {
     if (action.type === 'clear') return [];
+    // Add restored cases next to existing ones; clashing ids/names get fresh ones, nothing is overwritten.
+    if (action.type === 'restore') {
+      const out = [...cases];
+      for (const c of action.cases) {
+        let name = c.name, n = 1;
+        while (out.some(x => x.name === name)) name = c.name.slice(0, 85) + ' (بازیابی ' + n++ + ')';
+        const id = out.some(x => x.id === c.id) ? action.newId() : c.id;
+        out.push({ ...c, id, name });
+      }
+      return out;
+    }
     if (action.type === 'create') {
       const name = action.name.trim();
       if (!name || cases.some(c => c.name === name)) throw new Error('name');
@@ -97,6 +139,58 @@
     d.setUTCDate(d.getUTCDate() + Number(days));
     return d.toISOString().slice(0, 10);
   }
+  // Jalali (Solar Hijri) <-> ISO, arithmetic 33-year rule with the published break years
+  // (Borkowski's method, as in jalaali-js). Valid for 1..3177 AP; stored dates stay ISO.
+  const BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+  const div = (a, b) => Math.trunc(a / b), mod = (a, b) => a - Math.trunc(a / b) * b;
+  function jalCal(jy) {
+    let leapJ = -14, jp = BREAKS[0], jump = 0;
+    for (let i = 1; i < BREAKS.length; i++) {
+      const jm = BREAKS[i];
+      jump = jm - jp;
+      if (jy < jm) break;
+      leapJ += div(jump, 33) * 8 + div(mod(jump, 33), 4);
+      jp = jm;
+    }
+    let n = jy - jp;
+    leapJ += div(n, 33) * 8 + div(mod(n, 33) + 3, 4);
+    if (mod(jump, 33) === 4 && jump - n === 4) leapJ++;
+    const gy = jy + 621, leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
+    if (jump - n < 6) n = n - jump + div(jump + 4, 33) * 33;
+    let leap = mod(mod(n + 1, 33) - 1, 4);
+    if (leap === -1) leap = 4;
+    return { leap, gy, march: 20 + leapJ - leapG };
+  }
+  const DAY = 864e5;
+  const farvardin1 = jy => { const r = jalCal(jy); return Date.UTC(r.gy, 2, r.march) / DAY; };
+  function toJalali(iso) {
+    const day = Date.parse(iso + 'T00:00:00Z') / DAY;
+    let jy = new Date(day * DAY).getUTCFullYear() - 621, k = day - farvardin1(jy);
+    if (k < 0) { jy--; k = day - farvardin1(jy); }
+    const jm = k < 186 ? 1 + div(k, 31) : 7 + div(k - 186, 30);
+    const jd = k < 186 ? mod(k, 31) + 1 : mod(k - 186, 30) + 1;
+    return jy + '/' + String(jm).padStart(2, '0') + '/' + String(jd).padStart(2, '0');
+  }
+  // Accepts ۱۴۰۵/۹/۳۰, 1405-09-30 or an ISO Gregorian date (year >= 1700). Returns ISO or ''.
+  function parseDate(text) {
+    const t = String(text || '').trim().replace(/[۰-۹٠-٩]/g, d => d.charCodeAt(0) & 15);
+    const m = /^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/.exec(t);
+    if (!m) return '';
+    const [y, mo, d] = [+m[1], +m[2], +m[3]];
+    if (y >= 1700) {
+      const iso = m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+      const back = new Date(Date.parse(iso + 'T00:00:00Z'));
+      return back.getUTCMonth() + 1 === mo && back.getUTCDate() === d ? iso : '';
+    }
+    if (y < 1 || y > 3177 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+    const day = farvardin1(y) + (mo <= 7 ? (mo - 1) * 31 : 186 + (mo - 7) * 30) + d - 1;
+    const iso = new Date(day * DAY).toISOString().slice(0, 10);
+    return toJalali(iso) === y + '/' + String(mo).padStart(2, '0') + '/' + String(d).padStart(2, '0') ? iso : '';
+  }
+  const faDigits = s => String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  // Display: Jalali first, Gregorian for cross-checking.
+  const showDate = iso => faDigits(toJalali(iso)) + ' (' + iso + ')';
+
   function upcoming(cases, todayIso, within = 30) {
     const end = addDays(todayIso, within), out = [];
     for (const c of cases) for (const e of c.deadlines || []) if (e.due <= end) out.push({ caseName: c.name, due: e.due, text: e.text, overdue: e.due < todayIso });
@@ -108,7 +202,7 @@
   }
 
   if (typeof document === 'undefined') {
-    if (typeof module !== 'undefined') module.exports = { change, transact, backup, redact, search, addDays, upcoming };
+    if (typeof module !== 'undefined') module.exports = { change, transact, backup, readBackup, redact, search, addDays, upcoming, toJalali, parseDate, showDate };
     return;
   }
 
@@ -151,8 +245,9 @@
           if (token !== session) return;
           if (!db || !panel.querySelector('select')) close();
           status.textContent = ({
-            name: 'نام غیرتکراری وارد کنید.', empty: 'متن وارد کنید.', date: 'تاریخ مهلت را کامل وارد کنید.',
-            missing: 'پرونده حذف شده است. دفتر را دوباره باز کنید.'
+            name: 'نام غیرتکراری وارد کنید.', empty: 'متن وارد کنید.', date: 'تاریخ مهلت را به‌صورت شمسی کامل وارد کنید؛ مانند ۱۴۰۵/۰۹/۳۰.',
+            missing: 'پرونده حذف شده است. دفتر را دوباره باز کنید.',
+            backup: 'فایل پشتیبان معتبر نیست یا با این نسخه سازگار نیست؛ چیزی تغییر نکرد.'
           })[error.message] || 'عملیات انجام نشد. دسترسی و فضای ذخیره‌سازی مرورگر را بررسی کنید.';
         } finally {
           if (token === session) panel.disabled = false;
@@ -206,6 +301,34 @@
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     }
 
+    function restoreInput() {
+      const input = el('input');
+      input.type = 'file'; input.accept = '.json,application/json';
+      const label = el('label', 'بازیابی از پشتیبان JSON (به پرونده‌های فعلی افزوده می‌شود) ');
+      label.append(input);
+      input.onchange = async () => {
+        const f = input.files[0];
+        input.value = '';
+        if (!f) return;
+        const token = session;
+        panel.disabled = true;
+        try {
+          if (f.size > 50 * 1024 * 1024) throw new Error('backup');
+          const restored = readBackup(await f.text());
+          if (token !== session) return;
+          if (!restored.length || !confirm(restored.length.toLocaleString('fa-IR') + ' پرونده از پشتیبان افزوده شود؟ پرونده‌های فعلی دست نمی‌خورند.')) return;
+          const newId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+          await refresh({ type: 'restore', cases: restored, newId });
+          if (token === session) status.textContent = restored.length.toLocaleString('fa-IR') + ' پرونده بازیابی شد.';
+        } catch (error) {
+          if (token === session) status.textContent = error.message === 'backup' ? 'فایل پشتیبان معتبر نیست یا با این نسخه سازگار نیست؛ چیزی تغییر نکرد.' : 'بازیابی انجام نشد. فضای ذخیره‌سازی مرورگر را بررسی کنید.';
+        } finally {
+          if (token === session) panel.disabled = false;
+        }
+      };
+      return label;
+    }
+
     function render(cases, selected) {
       panel.replaceChildren(button('بستن و پنهان کردن دفتر', close), el('hr'));
       const name = field('نام پروندهٔ جدید', 'input');
@@ -217,12 +340,12 @@
         const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
         return refresh({ type: 'create', id, name: name.value }, id);
       }, true));
-      if (!cases.length) return;
+      if (!cases.length) { panel.append(el('hr'), restoreInput()); return; }
       const today = new Date().toISOString().slice(0, 10), soon = upcoming(cases, today, 30);
       if (soon.length) {
         panel.append(el('h3', 'مهلت‌های ۳۰ روز آینده (همهٔ پرونده‌ها)'));
         const ul = el('ul');
-        for (const d of soon) ul.append(el('li', (d.overdue ? '⚠ گذشته — ' : '') + new Date(d.due + 'T00:00:00Z').toLocaleDateString('fa-IR', { timeZone: 'UTC' }) + ' · ' + d.caseName + ' · ' + d.text.slice(0, 80)));
+        for (const d of soon) ul.append(el('li', (d.overdue ? '⚠ گذشته — ' : '') + showDate(d.due) + ' · ' + d.caseName + ' · ' + d.text.slice(0, 80)));
         panel.append(ul);
       }
       panel.append(el('hr'));
@@ -283,20 +406,22 @@
         id, text: draft.value, ocr: source.value === 'ocr'
       }, id), true));
       panel.append(el('h3', 'افزودن مهلت'));
-      const due = field('تاریخ مهلت (میلادی، از تقویم مرورگر)', 'input');
-      due.type = 'date';
-      const base = field('یا: تاریخ ابلاغ/شروع', 'input');
-      base.type = 'date';
+      const dateHint = 'مثلاً ' + faDigits(toJalali(new Date().toISOString().slice(0, 10)));
+      const due = field('تاریخ مهلت (شمسی، مانند ۱۴۰۵/۰۹/۳۰)', 'input');
+      const base = field('یا: تاریخ ابلاغ/شروع (شمسی)', 'input');
+      for (const input of [due, base]) { input.placeholder = dateHint; input.inputMode = 'numeric'; input.dir = 'ltr'; input.maxLength = 10; }
       const days = field('+ تعداد روز', 'input');
       days.type = 'number'; days.min = '1'; days.max = '3650';
       panel.append(button('محاسبهٔ تاریخ', () => {
-        if (!base.value || !(Number(days.value) > 0)) { status.textContent = 'تاریخ شروع و تعداد روز را وارد کنید.'; return; }
-        due.value = addDays(base.value, Math.floor(Number(days.value)));
-        status.textContent = 'شمارش ساده روزهای تقویمی است؛ قاعدهٔ احتساب روز ابلاغ، تعطیلات و مسافت را خودتان با قانون مربوط تطبیق دهید.';
+        const start = parseDate(base.value);
+        if (!start || !(Number(days.value) > 0)) { status.textContent = 'تاریخ شروع معتبر (شمسی) و تعداد روز را وارد کنید.'; return; }
+        const end = addDays(start, Math.floor(Number(days.value)));
+        due.value = faDigits(toJalali(end));
+        status.textContent = 'نتیجه: ' + showDate(end) + '. شمارش ساده روزهای تقویمی است؛ قاعدهٔ احتساب روز ابلاغ، تعطیلات و مسافت را خودتان با قانون مربوط تطبیق دهید.';
       }));
       const what = field('شرح مهلت', 'input');
       what.maxLength = 300;
-      panel.append(button('ذخیرهٔ مهلت', () => refresh({ type: 'deadline', id, due: due.value, text: what.value }, id), true));
+      panel.append(button('ذخیرهٔ مهلت', () => refresh({ type: 'deadline', id, due: parseDate(due.value), text: what.value }, id), true));
       for (const [title, entries] of [['مهلت‌ها', current.deadlines || []], ['اسناد', current.documents], ['خط زمانی یادداشت‌ها', current.notes]]) {
         panel.append(el('h3', title));
         for (const entry of entries) {
@@ -305,12 +430,12 @@
           const body = el('p', entry.text);
           body.style.whiteSpace = 'pre-wrap';
           body.style.overflowWrap = 'anywhere';
-          if (entry.due) { item.append(el('summary', new Date(entry.due + 'T00:00:00Z').toLocaleDateString('fa-IR', { timeZone: 'UTC' }) + ' — ' + entry.text.slice(0, 60))); panel.append(item); continue; }
+          if (entry.due) { item.append(el('summary', showDate(entry.due) + ' — ' + entry.text.slice(0, 60))); panel.append(item); continue; }
           item.append(el('summary', date + (entry.source === 'ocr' ? ' (OCR)' : '') + ' — ' + entry.text.slice(0, 36)), body);
           panel.append(item);
         }
       }
-      panel.append(el('hr'), button('دریافت پشتیبان JSON', download), button('حذف همهٔ پرونده‌ها', () => {
+      panel.append(el('hr'), button('دریافت پشتیبان JSON', download), restoreInput(), button('حذف همهٔ پرونده‌ها', () => {
         if (confirm('تمام پرونده‌های این مرورگر برای همیشه حذف شوند؟ فایل‌های پشتیبان باقی می‌مانند.')) {
           return refresh({ type: 'clear' });
         }

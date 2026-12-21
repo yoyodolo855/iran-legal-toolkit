@@ -29,7 +29,47 @@ BASE = 'https://rc.majlis.ir/fa/law/show/'
 UA = 'iran-legal-toolkit-review/1.0 (+https://github.com/yoyodolo855/iran-legal-toolkit)'
 DIGITS = str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يكۀة', '01234567890123456789یکهه')
 FETCHED = []
-ARTICLE = re.compile(r'\n\s*\u200c?ماده\s*\(?\s*(\d+)\s*\)?\s*\(?\s*[-–ـ]\s*')
+# "ماده 12 -", "ماده (12) -", "ماده اول -" (older laws) and "اصل نود و یکم:" (constitution).
+ARTICLE = re.compile(r'\n[ \t\u200c]*(ماده|اصل)[ \t]*\(?[ \t]*(\d+|[آ-ی][^\n]{0,60})')
+WORD = re.compile(r'[ \t\u200c]*(?:و[ \t\u200c]*)?([آ-ی]+)')
+WORDS = {'یک': 1, 'اول': 1, 'دو': 2, 'سه': 3, 'سو': 3, 'چهار': 4, 'پنج': 5, 'شش': 6, 'هفت': 7,
+         'هشت': 8, 'نه': 9, 'ده': 10, 'یازده': 11, 'دوازده': 12, 'سیزده': 13, 'چهارده': 14,
+         'پانزده': 15, 'شانزده': 16, 'هفده': 17, 'هجده': 18, 'هیجده': 18, 'نوزده': 19,
+         'بیست': 20, 'سی': 30, 'چهل': 40, 'پنجاه': 50, 'شصت': 60, 'هفتاد': 70, 'هشتاد': 80,
+         'نود': 90, 'صد': 100, 'یکصد': 100, 'دویست': 200, 'سیصد': 300}
+# Amended constitution articles are followed by the superseded wording ("اصل سابق: ...").
+FORMER = re.compile(r'\n\s*اصل\s*سابق\s*:')
+
+
+def word_value(w):
+    for cand in (w, w[:-2] if w.endswith('ام') else None, w[:-1] if w.endswith('م') else None):
+        if cand in WORDS:
+            return WORDS[cand]
+    return None
+
+
+def ordinal(text):
+    """Leading Persian number words ("نود و یکم", "یکصد و سی ام", "اول") -> (int, ordinal?, end).
+
+    Tolerates the official page's typos ("سی ششم", "چهل وچهارم"); returns (None, False, 0)
+    when the text does not start with a number word.
+    """
+    total, end, last = 0, 0, ''
+    while True:
+        m = WORD.match(text, end)
+        if not m:
+            break
+        w = m.group(1)
+        if w == 'ام' and total:   # "سی ام"
+            end, last = m.end(), 'م'
+            continue
+        if w.startswith('و') and word_value(w) is None and word_value(w[1:]) is not None:
+            w = w[1:]             # "وچهارم"
+        v = word_value(w)
+        if v is None:
+            break
+        total, end, last = total + v, m.end(), w
+    return (total or None), last.endswith('م'), end
 
 
 def text_of(page):
@@ -40,16 +80,34 @@ def text_of(page):
 
 def parse(page):
     """Return (approval_date, {article_number: body}) from one law page."""
-    t = text_of(page)
+    t = re.sub('[\u200e\u200f]', '', text_of(page))
     m = re.search(r'تاریخ تصویب:\s*([0-9/]+)', t)
     start = t.find('جزئیات متن قانون')
     body = t[start:] if start >= 0 else t
     end = body.find('آمار بازدید')
     body = body[:end] if end >= 0 else body
-    parts = ARTICLE.split(body)
+    heads = []
+    for h in ARTICLE.finditer(body):
+        raw, start = h.group(2), h.start(2)
+        if raw.isdigit():
+            n, ok, end = int(raw), False, h.end(2)
+        elif raw.startswith('واحده'):
+            n, ok, end = 1, True, start + 5   # single-article law ("ماده واحده")
+        else:
+            n, ok, end = ordinal(raw)
+            end += start
+        sep = re.match(r'[ \t]*\)?[ \t]*\(?[ \t]*[-–ـ:]?[ \t]*', body[end:])
+        # A dash or colon must follow (a line may start with "ماده 230 قانون ..." mid-article),
+        # except after ordinal words ("اصل یازدهم به حکم ...").
+        # Word numbers must also increase: "...مذکور در\nاصل دوم، همه امکانات" is a cross-reference.
+        if n is not None and not raw[0].isdigit() and heads and n <= heads[-1][2]:
+            continue
+        if n is not None and (ok or re.search('[-–ـ:]', sep.group(0))):
+            heads.append((h.start(), end + sep.end(), n))
     out = {}
-    for i in range(1, len(parts) - 1, 2):
-        out.setdefault(int(parts[i]), parts[i + 1].strip())
+    for i, (_, end, n) in enumerate(heads):
+        text = body[end:heads[i + 1][0] if i + 1 < len(heads) else len(body)]
+        out.setdefault(n, FORMER.split(text)[0].strip())
     return (m.group(1) if m else None), out
 
 
@@ -79,7 +137,7 @@ def norm(s):
 
 
 def number(label):
-    m = re.fullmatch(r'\s*مادهٔ?\s*([0-9]+)\s*', label.translate(DIGITS))
+    m = re.fullmatch(r'\s*(?:مادهٔ?|اصل)\s*([0-9]+)\s*', label.translate(DIGITS))
     return int(m.group(1)) if m else None
 
 

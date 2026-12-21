@@ -2,6 +2,7 @@
  "note": "Majlis Research Center law page IDs used by tools/rc_majlis.py. IDs were matched by title and approval date; re-check before relying on a new entry.",
  "laws": {
   "civil": {"id": 92778},
+  "constitution": {"id": 132239, "why": "amended articles are followed on the page by the superseded wording (اصل سابق), which the parser drops"},
   "civil-liability": {"id": 95202, "approved": "1339/02/07"},
   "civil-procedure": {"id": 93305},
   "commercial-code": {"id": 92349, "skip": [[21, 93]], "why": "joint-stock articles 21-93 were replaced by the 1347 bill (key joint-stock-1347)"},

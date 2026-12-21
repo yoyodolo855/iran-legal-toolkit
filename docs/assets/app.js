@@ -168,6 +168,12 @@
   function topics(nq) {
     return Object.keys(TOPICS).filter(function (k) { return TOPICS[k].some(function (w) { return nq.indexOf(norm(w)) >= 0; }); });
   }
+  var routerP;
+  function router() {
+    if (!window.LocalBank || !window.LocalBank.router) return Promise.resolve(null);
+    if (!routerP) routerP = getJson('route.json').then(window.LocalBank.router).catch(function () { routerP = null; return null; });
+    return routerP;
+  }
   async function loadBase() {
     if (manifest) return;
     var r = await Promise.all([getJson('manifest.json'), getJson('guides.json'),
@@ -227,6 +233,18 @@
       if ((LAWWORDS[l.key] || []).some(function (w) { return nq.indexOf(w) >= 0; })) s += 6;
       return { law: l, s: s };
     }).filter(function (x) { return x.s >= 3; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 2).map(function (x) { return x.law; });
+    // Staged routing: when the keyword rules find fewer than two laws, ask the outline map
+    // (route.json, no article text) which laws are likely, then load only those files.
+    var routed = [];
+    if (laws.length < 2 && !nums.length) {
+      var route = await router();
+      if (route) route(q, 3).forEach(function (r) {
+        if (laws.length >= 2 || laws.some(function (l) { return l.key === r.key; })) return;
+        var l = manifest.laws.find(function (x) { return x.key === r.key; });
+        if (l) { laws.push(l); routed.push(l.key); }
+      });
+    }
+    retrieve.routed = routed;
     // Do not assume an unspecified article belongs to the Civil Code.
     for (var i = 0; i < laws.length; i++) {
       var law = laws[i], d = await getJson('laws/' + law.key + '.json'), arts = d.articles || [], picked = [];
@@ -606,7 +624,7 @@
       var src = await retrieve(q); showPlugin();
       if ($('#bank-chat').checked && !retrieve.exact) src = await addBank(q, src, p);
       var ranked = semantic && await window.Lab.rank(q, src);
-      var timing = 'بازیابی: ' + Math.round(performance.now() - start).toLocaleString('fa-IR') + ' میلی‌ثانیه · ' + (ranked ? 'بازچینی معنایی' : 'ترتیب محلی');
+      var timing = 'بازیابی: ' + Math.round(performance.now() - start).toLocaleString('fa-IR') + ' میلی‌ثانیه · ' + (ranked ? 'بازچینی معنایی' : 'ترتیب محلی') + (retrieve.routed && retrieve.routed.length ? ' · مسیریابی نقشهٔ قوانین: ' + retrieve.routed.length.toLocaleString('fa-IR') + ' قانون' : '');
       var instruction = $('#chat-mode').selectedOptions[0].dataset.task || '';
       p.textContent = 'در حال تهیه و بررسی پاسخ فارسی';
       var messages = [{ role: 'system', content: pluginPrompt(src) + instruction }].concat(convo.slice(-6), [{ role: 'user', content: q }]);
@@ -962,30 +980,45 @@
     flush();
     return blocks;
   }
+  function fillRuns(holder, runs) {
+    runs.forEach(function (r) {
+      if (r.type === 'image') { holder.append(el('img', { src: r.src, alt: r.alt || 'تصویر' })); return; }
+      var parts = r.text.split('\n');
+      parts.forEach(function (t, i) {
+        if (i) holder.append(el('br'));
+        if (!t) return;
+        var node = document.createTextNode(t);
+        if (r.u) { var u = el('u'); u.append(node); node = u; }
+        if (r.i) { var it = el('i'); it.append(node); node = it; }
+        if (r.b) { var bb = el('b'); bb.append(node); node = bb; }
+        holder.append(node);
+      });
+    });
+    if (!holder.childNodes.length) holder.append(el('br'));
+  }
   function fromBlocks(blocks) {
     var frag = document.createDocumentFragment(), list = null, listKey = '';
     blocks.forEach(function (b) {
       var holder;
+      if (b.type === 'table') {
+        list = null;
+        var body = el('tbody');
+        b.rows.forEach(function (row) {
+          var tr = el('tr');
+          row.forEach(function (c) { var td = el(c.header ? 'th' : 'td', c.colspan ? { colspan: String(c.colspan) } : null); fillRuns(td, c.runs); tr.append(td); });
+          body.append(tr);
+        });
+        frag.append(el('table', null, [body]));
+        return;
+      }
       if (b.type === 'li') {
         var key = b.list + b.listId;
         if (!list || key !== listKey) { list = el(b.list); listKey = key; frag.append(list); }
         holder = el('li'); list.append(holder);
       } else { list = null; holder = el(b.type); frag.append(holder); }
-      b.runs.forEach(function (r) {
-        var parts = r.text.split('\n');
-        parts.forEach(function (t, i) {
-          if (i) holder.append(el('br'));
-          if (!t) return;
-          var node = document.createTextNode(t);
-          if (r.u) { var u = el('u'); u.append(node); node = u; }
-          if (r.i) { var it = el('i'); it.append(node); node = it; }
-          if (r.b) { var bb = el('b'); bb.append(node); node = bb; }
-          holder.append(node);
-        });
-      });
-      if (!holder.childNodes.length) holder.append(el('br'));
+      fillRuns(holder, b.runs);
     });
-    replaceDocument(frag);
+    replaceDocument(sanitize(frag));
   }
   function plainText() {
     function text(b) { return b.runs.map(function (r) { return r.text || r.alt || ''; }).join(''); }
@@ -1070,6 +1103,21 @@
         setStatus('«' + d.name + '» باز شد');
       }).catch(function (err) { toast(err.message || 'باز کردن ناموفق بود'); });
     });
+    var libExport = $('#e-libexport'), libImport = $('#e-libimport');
+    if (libExport) libExport.addEventListener('click', function () {
+      if (!confirm('پشتیبان همهٔ سندهای فهرست بدون رمزگذاری دانلود شود؟')) return;
+      DocLib.exportAll().then(function (json) {
+        download(new Blob([json], { type: 'application/json' }), 'documents-backup.json');
+      }).catch(function (err) { toast(err.message || 'پشتیبان‌گیری ناموفق بود'); });
+    });
+    if (libImport) libImport.addEventListener('change', function () {
+      var f = libImport.files && libImport.files[0]; libImport.value = '';
+      if (!f) return;
+      if (f.size > 100 * 1024 * 1024) { toast('فایل پشتیبان بیش از حد بزرگ است'); return; }
+      f.text().then(function (t) { return DocLib.importAll(t); }).then(function (n) {
+        return refreshLib().then(function () { setStatus(n.toLocaleString('fa-IR') + ' سند به فهرست افزوده شد'); toast('بازیابی شد'); });
+      }).catch(function (err) { toast(err.message || 'بازیابی ناموفق بود'); });
+    });
     refreshLib();
   }
   $('#e-open').addEventListener('change', async function (e) {
@@ -1077,7 +1125,7 @@
     if (!f) return;
     if (f.size > 15 * 1024 * 1024) { toast('فایل بزرگ‌تر از ۱۵ مگابایت است'); return; }
     if ((doc.innerText.trim() || doc.querySelector('img,table')) && !confirm('سند فعلی با فایل جدید جایگزین شود؟')) return;
-    if (/\.docx$/i.test(f.name) && !confirm('فقط متن و قالب‌های پایه وارد می‌شوند؛ تصویر و ساختار جدول منتقل نمی‌شود. ادامه می‌دهید؟')) return;
+    if (/\.docx$/i.test(f.name) && !confirm('متن، قالب‌های پایه، فهرست‌ها، جدول‌ها و تصویرهای PNG/JPEG/GIF وارد می‌شوند (تصویر درون خانهٔ جدول کنار جدول قرار می‌گیرد)؛ ادغام عمودی خانه‌ها، شکل‌ها، پانویس و سربرگ منتقل نمی‌شود. ادامه می‌دهید؟')) return;
     setStatus('در حال باز کردن…');
     try {
       if (/\.docx$/i.test(f.name)) fromBlocks(await DOCX.read(await f.arrayBuffer()));

@@ -21,6 +21,7 @@ jobs:
       - run: node tools/citation-report-test.cjs
       - run: node tools/legal-questions.cjs
       - run: node tools/bank-test.cjs
+      - run: node tools/route-test.cjs
       - run: node tools/worker-test.mjs
       - run: node tools/docx-test.cjs && node tools/casebook-test.cjs && node tools/diyeh-test.cjs
       - run: python3 tools/test_coverage500.py && python3 tools/test_review_queue.py
@@ -39,3 +40,4 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/editor-smoke.cjs
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/doclib-smoke.cjs
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/casebook-smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/docx-import-smoke.cjs

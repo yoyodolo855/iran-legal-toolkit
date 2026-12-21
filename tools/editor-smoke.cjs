@@ -56,7 +56,7 @@ const assert = require('node:assert/strict');
     assert(bytes.includes('<w:tbl>') && bytes.includes('word/media/image1.gif'));
     const book = page.locator('#casebook');
     await book.getByText(/فعال‌سازی دفتر محلی/).click();
-    await book.locator('input').fill('پرونده آزمایشی');
+    await book.getByLabel('نام پروندهٔ جدید').fill('پرونده آزمایشی');
     await book.getByText('ایجاد پرونده').click();
     await book.locator('textarea').fill('متن آزمایش محلی');
     await book.getByText('ذخیره در پرونده').click();
@@ -104,7 +104,7 @@ const assert = require('node:assert/strict');
     await page.route('https://iran-legal-ai.yousef-yousefi23.workers.dev/**', route => {
       const path = new URL(route.request().url()).pathname;
       lab.push(path);
-      const json = path === '/health' ? {version:1, cf:true, gemini:true} : path === '/rank' ? {scores:[0,1,0]} : {text:'در این مورد مادهٔ ۹۹۹۹ را ببینید.',model:'آزمایش'};
+      const json = path === '/health' ? {version:1, cf:true, gemini:true} : path === '/rank' ? {scores:JSON.parse(route.request().postData()).text.slice(1).map((_,i)=>i%2)} : {text:'در این مورد مادهٔ ۹۹۹۹ را ببینید.',model:'آزمایش'};
       return route.fulfill({ json, headers:{'Access-Control-Allow-Origin':'*'} });
     });
     await page.locator('summary').filter({hasText:'آزمایشگاه مدل'}).click();

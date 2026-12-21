@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS = os.path.normpath(os.path.join(HERE, "..", "skills"))
 SCRIPTS = os.path.join(SKILLS, "iran-law-texts", "scripts")
 MAX_OUT = 20000
-VERSION = "0.26.0"
+VERSION = "0.27.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 

@@ -1,7 +1,7 @@
 /*!
  * docx.js — minimal right-to-left .docx writer and reader for the editor.
  * No dependencies. Writer: store-only ZIP + WordprocessingML with w:bidi / w:rtl.
- * Reader: ZIP (stored or deflate via DecompressionStream) -> paragraphs and runs.
+ * Reader: ZIP (stored or deflate via DecompressionStream) -> paragraphs, runs, tables and PNG/JPEG/GIF images.
  * Block model: {type:'p'|'h1'|'h2'|'h3'|'li', list:'ol'|'ul', listId:number, runs:[{text,b,i,u}]}
  * Export also accepts {type:'image',src,alt} as block or run (PNG/JPEG/GIF data URI),
  * and {type:'table',rows:[[{runs,header}]]}. Unsupported images use alt text.
@@ -153,7 +153,9 @@
             cells += '<w:tc><w:tcPr><w:tcW w:w="' + width + '" w:type="dxa"/></w:tcPr>' +
               paragraph({ type: 'p', runs: runs }, Math.max(1, width - 216)) + '</w:tc>';
           }
-          return '<w:tr>' + cells + '</w:tr>';
+          // A row of header cells repeats on each page and is read back as header.
+          var head = row.length && row.every(function (c) { return c && (c.header || c.th); });
+          return '<w:tr>' + (head ? '<w:trPr><w:tblHeader/></w:trPr>' : '') + cells + '</w:tr>';
         }).join('') + '</w:tbl>';
     }
     var body = blocks.map(function (b) {
@@ -225,7 +227,9 @@
     var out = new Blob([data]).stream().pipeThrough(ds);
     return new Uint8Array(await new Response(out).arrayBuffer());
   }
+  // wanted: list of names or a predicate. Returns raw bytes per name.
   async function unzip(buf, wanted) {
+    var want = typeof wanted === 'function' ? wanted : function (n) { return wanted.indexOf(n) >= 0; };
     var u8 = new Uint8Array(buf), dv = new DataView(buf), eocd = -1;
     for (var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     if (eocd < 0) throw new Error('این فایل ورد (docx) معتبر نیست.');
@@ -236,9 +240,9 @@
         xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
       var name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
       p += 46 + nlen + xlen + clen;
-      if (wanted.indexOf(name) < 0) continue;
+      if (!want(name)) continue;
       var start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = u8.subarray(start, start + csize);
-      out[name] = dec.decode(method === 0 ? raw : method === 8 ? await inflate(raw) : new Uint8Array());
+      out[name] = method === 0 ? raw : method === 8 ? await inflate(raw) : new Uint8Array();
     }
     return out;
   }
@@ -248,10 +252,40 @@
   function one(el, name) { return el && kids(el, name)[0]; }
   function on(rPr, name) { var e = one(rPr, name); if (!e) return false; var v = e.getAttributeNS(W, 'val'); return v !== 'false' && v !== '0' && v !== 'none'; }
 
+  var R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  function b64(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
   async function read(buf) {
-    var files = await unzip(buf, ['word/document.xml', 'word/numbering.xml', 'word/styles.xml']);
+    var parts = ['word/document.xml', 'word/numbering.xml', 'word/styles.xml', 'word/_rels/document.xml.rels'];
+    var raw = await unzip(buf, function (n) { return parts.indexOf(n) >= 0 || /^word\/media\/[^/]+\.(png|jpe?g|gif)$/i.test(n); });
+    var files = {}, dec = new TextDecoder();
+    parts.forEach(function (n) { if (raw[n]) files[n] = dec.decode(raw[n]); });
     if (!files['word/document.xml']) throw new Error('بخش متن در این فایل ورد پیدا نشد.');
     var parser = new DOMParser(), doc = parser.parseFromString(files['word/document.xml'], 'application/xml');
+    // rId -> image data URL; only real PNG/JPEG/GIF whose header matches, 20 MB in total.
+    var images = {}, budget = 20 * 1024 * 1024;
+    if (files['word/_rels/document.xml.rels']) {
+      var rx = parser.parseFromString(files['word/_rels/document.xml.rels'], 'application/xml');
+      Array.prototype.forEach.call(rx.getElementsByTagName('Relationship'), function (r) {
+        if (!/\/image$/.test(r.getAttribute('Type') || '') || r.getAttribute('TargetMode') === 'External') return;
+        var target = (r.getAttribute('Target') || '').replace(/^\/?(word\/)?/, 'word/'), bytes = raw[target];
+        var kind = (/\.(png|jpe?g|gif)$/i.exec(target) || [])[1];
+        if (!bytes || !kind || bytes.length > Math.min(budget, 5 * 1024 * 1024)) return;
+        kind = kind.toLowerCase().replace('jpg', 'jpeg');
+        if (!dimensions(kind, bytes)) return;
+        budget -= bytes.length;
+        images[r.getAttribute('Id')] = 'data:image/' + kind + ';base64,' + b64(bytes);
+      });
+    }
+    function picture(el) {
+      var blip = el.getElementsByTagNameNS('*', 'blip')[0] || el.getElementsByTagNameNS('*', 'imagedata')[0];
+      var id = blip && (blip.getAttributeNS(R, 'embed') || blip.getAttributeNS(R, 'id'));
+      var pr = el.getElementsByTagNameNS('*', 'docPr')[0], alt = pr ? (pr.getAttribute('descr') || pr.getAttribute('title') || '') : '';
+      return images[id] ? { type: 'image', src: images[id], alt: alt || 'تصویر' } : { text: '[تصویر]' };
+    }
     // numId -> bullet?  (numbering.xml: num -> abstractNum -> lvl[0].numFmt)
     var bullets = {};
     if (files['word/numbering.xml']) {
@@ -286,6 +320,10 @@
             var rPr = one(c, 'rPr'), fmt = { b: on(rPr, 'b') || on(rPr, 'bCs'), i: on(rPr, 'i') || on(rPr, 'iCs'), u: on(rPr, 'u') }, text = '';
             for (var t = c.firstElementChild; t; t = t.nextElementSibling) {
               if (t.localName === 't') text += t.textContent; else if (t.localName === 'tab') text += '\t'; else if (t.localName === 'br' || t.localName === 'cr') text += '\n';
+              else if (t.localName === 'drawing' || t.localName === 'pict') {
+                if (text) runs.push({ text: text, b: fmt.b, i: fmt.i, u: fmt.u });
+                text = ''; runs.push(picture(t));
+              }
             }
             if (text) runs.push({ text: text, b: fmt.b, i: fmt.i, u: fmt.u });
           } else if (c.localName === 'hyperlink' || c.localName === 'ins' || c.localName === 'smartTag' || c.localName === 'sdt' || c.localName === 'sdtContent' || c.localName === 'fldSimple') walk(c);
@@ -294,11 +332,39 @@
       b.runs = runs;
       return b;
     }
+    // Cell paragraphs are joined with line breaks; nested tables are flattened to their text.
+    function cellRuns(tc) {
+      var runs = [];
+      Array.prototype.forEach.call(tc.getElementsByTagNameNS(W, 'p'), function (p) {
+        if (runs.length) runs.push({ text: '\n' });
+        runs.push.apply(runs, para(p).runs);
+      });
+      return runs;
+    }
+    function table(tbl) {
+      var rows = kids(tbl, 'tr').map(function (tr) {
+        var trPr = one(tr, 'trPr'), header = !!(trPr && one(trPr, 'tblHeader'));
+        var cells = [];
+        (function collect(el) {
+          for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
+            if (c.namespaceURI !== W) continue;
+            if (c.localName === 'tc') {
+              var pr = one(c, 'tcPr'), span = pr && one(pr, 'gridSpan'), cell = { header: header, runs: cellRuns(c) };
+              var n = span ? parseInt(span.getAttributeNS(W, 'val'), 10) : 1;
+              if (n > 1 && n < 64) cell.colspan = n;
+              cells.push(cell);
+            } else if (c.localName === 'sdt' || c.localName === 'sdtContent' || c.localName === 'customXml') collect(c);
+          }
+        })(tr);
+        return cells;
+      }).filter(function (r) { return r.length; });
+      return { type: 'table', rows: rows.slice(0, 2000) };
+    }
     (function walkBody(el) {
       for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
         if (c.namespaceURI !== W) continue;
         if (c.localName === 'p') blocks.push(para(c));
-        else if (c.localName === 'tbl') Array.prototype.forEach.call(c.getElementsByTagNameNS(W, 'p'), function (p) { var b = para(p); if (b.runs.length) blocks.push(b); });
+        else if (c.localName === 'tbl') blocks.push(table(c));
         else if (c.localName === 'sdt' || c.localName === 'sdtContent') walkBody(c);
       }
     })(body);

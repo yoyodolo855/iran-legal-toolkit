@@ -117,3 +117,50 @@ test('redaction, cross-case search, deadlines and day arithmetic', async () => {
   const soon = upcoming(cases, '2026-12-26', 30);
   assert.deepEqual(soon.map(d => [d.text, d.overdue]), [['لایحه', true], ['تجدیدنظر', false]]);
 });
+
+test('Jalali deadlines: exact round trip against Intl, invalid dates rejected', () => {
+  const { toJalali, parseDate, showDate } = require(file);
+  const fmt = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+  for (let t = Date.UTC(1990, 0, 1); t < Date.UTC(2061, 0, 1); t += 864e5) {
+    const iso = new Date(t).toISOString().slice(0, 10);
+    const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+    const j = p.year + '/' + p.month + '/' + p.day;
+    assert.equal(toJalali(iso), j, iso);
+    assert.equal(parseDate(j), iso, j);
+  }
+  assert.equal(parseDate('۱۴۰۵/۹/۳۰'), '2026-12-21');
+  assert.equal(parseDate('1403/12/30'), '2025-03-20');
+  for (const bad of ['1404/12/30', '1405/07/31', '1405/13/01', '1405/00/10', '2026-02-30', '۱۴۰۵', '']) assert.equal(parseDate(bad), '', bad);
+  assert.equal(parseDate('2026-12-21'), '2026-12-21');
+  assert.equal(showDate('2026-12-21'), '۱۴۰۵/۰۹/۳۰ (2026-12-21)');
+});
+
+test('restore: validated backup merges without overwriting; bad files rejected', () => {
+  const { change, backup, readBackup } = require(file);
+  const original = [{ id: 'a', name: 'اول', documents: [{ text: 'سند', createdAt: '2026-01-01T00:00:00.000Z', source: 'ocr' }], notes: [],
+    deadlines: [{ text: 'مهلت', createdAt: '2026-01-01T00:00:00.000Z', due: '2026-02-01' }] }];
+  const restored = readBackup(backup(original));
+  assert.deepEqual(restored, original);
+  let n = 0;
+  const merged = change(structuredClone(original), { type: 'restore', cases: restored, newId: () => 'new' + n++ });
+  assert.equal(merged.length, 2);
+  assert.deepEqual(merged[0], original[0]);
+  assert.equal(merged[1].id, 'new0');
+  assert.equal(merged[1].name, 'اول (بازیابی 1)');
+  assert.deepEqual(merged[1].documents, original[0].documents);
+  // Older backups without deadlines are accepted.
+  assert.deepEqual(readBackup(JSON.stringify({ version: 1, cases: [{ id: 'x', name: 'ب', documents: [], notes: [] }] }))[0].deadlines, []);
+  for (const bad of ['not json', '{}', JSON.stringify({ version: 2, cases: [] }),
+    JSON.stringify({ version: 1, cases: [{ id: 'x', name: '', documents: [], notes: [] }] }),
+    JSON.stringify({ version: 1, cases: [{ id: 'x', name: 'ب', documents: [{ text: 1, createdAt: '2026-01-01' }], notes: [] }] }),
+    JSON.stringify({ version: 1, cases: [{ id: 'x', name: 'ب', documents: [], notes: [], deadlines: [{ text: 'م', createdAt: '2026-01-01', due: '1405/01/01' }] }] })])
+    assert.throws(() => readBackup(bad), /backup/, bad);
+});
+
+test('document library backup validation', () => {
+  const { readBackup } = require('../docs/assets/doclib.js');
+  const docs = readBackup(JSON.stringify({ version: 1, kind: 'ilt-docs', docs: [{ id: 'd1', name: ' قرارداد ', html: '<p>متن</p>', hf: { header: 'سر', pageNumbers: 1 }, updated: 5 }] }));
+  assert.deepEqual(docs, [{ id: 'd1', name: 'قرارداد', html: '<p>متن</p>', hf: { header: 'سر', footer: '', pageNumbers: true }, updated: 5 }]);
+  for (const bad of ['x', JSON.stringify({ version: 1, cases: [] }), JSON.stringify({ version: 1, kind: 'ilt-docs', docs: [{ name: 'a' }] })])
+    assert.throws(() => readBackup(bad));
+});
