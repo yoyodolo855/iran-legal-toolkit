@@ -118,8 +118,7 @@ const assert = require('node:assert/strict');
       return route.fulfill({ json, headers:{'Access-Control-Allow-Origin':'*'} });
     });
     await page.reload();
-    await page.click('#t-chat');
-    await page.locator('summary').filter({hasText:'آزمایشگاه مدل'}).click();
+    await page.locator('details:has(#lab-check) > summary').click();   // the model lab panel of the chat tab
     await page.click('#lab-check');
     await page.selectOption('#model','worker:cf');
     // Back to the plugin mode after the direct-lookup check, or the page will not call the model at all.

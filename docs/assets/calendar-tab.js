@@ -1,14 +1,13 @@
 /*!
- * calendar-tab.js — the تقویم tab: a Jalali calendar with a 3D perspective wheel of months.
+ * calendar-tab.js — the تقویم tab: a Jalali calendar with a 3D month wheel.
  *
- * The current month is a plane rotated in 3D space; the previous and next months sit behind it with
- * reduced depth, so the year reads as one continuous surface. Swiping sideways (pointer, wheel, arrow
- * keys or the buttons) rolls the wheel. Day cells carry depth (a raised number over a shadowed disc),
- * and the plane tilts a few degrees toward the pointer — one rAF loop that stops when the tab is hidden,
- * off screen, or the reader asked for reduced motion.
+ * One month is drawn at a time; the months before and after are a light card (name and a dot grid) that curls
+ * back in the depth of the stage, and the whole wheel turns while rolling to another month. Day cells sit on
+ * a soft shadow and the selected day lifts off the page. Motion is one transform per frame (composited), stops
+ * when the tab is hidden, off screen, or the reader asked for reduced motion.
  *
- * Data: date arithmetic in calendar.js; lunar holidays from docs/data/calendar.json (app.js calls
- * setLunar); notes and deadlines in localStorage under ilt:cal:*. Nothing leaves the browser.
+ * Data: date arithmetic in calendar.js; lunar holidays from docs/data/calendar.json (app.js calls setLunar);
+ * notes in localStorage under ilt:cal:*. Nothing leaves the browser.
  */
 (function () {
   'use strict';
@@ -38,199 +37,220 @@
       localStorage.setItem('ilt:cal:' + key, JSON.stringify(value));
       return true;
     } catch (e) {
-      // A full or blocked storage must not lose the reader's note silently: say it once, keep the text.
       if (!store.warned) {
         store.warned = true;
-        if (window.console) console.warn('ilt:cal storage unavailable:', e && e.name, e && e.message);
+        if (window.console) console.warn('ilt:cal storage unavailable:', e && e.name);
       }
       return false;
     }
   }
 
-  var state = { jy: 0, jm: 0, selected: null, events: {}, reduced: false };
-  var stage, detail, yearBox, raf = 0, live = false, noteDraft = '';
+  var state = { jy: 1405, jm: 1, selected: null, events: {}, reduced: false, rolling: false };
+  var stage, wheel, detail, yearBox, noteDraft = '';
+  var PLATES = { prev: null, main: null, next: null };
 
-  // ── celebration: a short spark burst, only on reduced-motion: off ────────
-  var sparkCanvas = null;
-  function celebrate() {
-    if (state.reduced || !stage) return;
-    var r = stage.getBoundingClientRect();
-    if (!sparkCanvas) {
-      sparkCanvas = el('canvas', { class: 'cal-spark', 'aria-hidden': 'true' });
-      stage.append(sparkCanvas);
-    }
-    var c = sparkCanvas, dpr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
-    var ctx = c.getContext('2d'), colors = ['#f5a524', '#1e5aa8', '#1f7a4d', '#b42318', '#7c3aed'], parts = [];
-    for (var i = 0; i < 80; i++) {
-      var a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 5;
-      parts.push({ x: c.width / 2, y: c.height / 2, vx: Math.cos(a) * v * dpr, vy: Math.sin(a) * v * dpr, life: 1, c: colors[i % 5], s: (2 + Math.random() * 3) * dpr });
-    }
-    c.classList.add('on');
-    var t0 = performance.now();
-    (function frame(t) {
-      ctx.clearRect(0, 0, c.width, c.height);
-      parts.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.vy += 0.14 * dpr; p.life -= 0.014; });
-      parts = parts.filter(function (p) { return p.life > 0; });
-      parts.forEach(function (p) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s); });
-      if (parts.length && t - t0 < 1500) requestAnimationFrame(frame);
-      else { ctx.clearRect(0, 0, c.width, c.height); c.classList.remove('on'); }
-    })(t0);
-  }
-
-  // ── rendering ─────────────────────────────────────────────────────────────
-  function cellButton(date) {
-    var k = keyOf(date), hol = J.holidays(date), off = J.isDayOff(date), fri = J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd)) === 6;
-    var ev = state.events[k] || [], today = J.today();
-    var isToday = today.jy === date.jy && today.jm === date.jm && today.jd === date.jd;
-    var cls = 'cal-cell' + (off ? ' holiday' : hol.length ? ' occasion' : '') + (isToday ? ' today' : '') + (ev.length ? ' has-events' : '');
-    var label = J.formatDate(date) + (hol.length ? ' — ' + hol.map(function (h) { return h.title; }).join('، ') : '') + (ev.length ? ' — ' + ev.length + ' یادداشت' : '');
-    var b = el('button', { type: 'button', class: cls, role: 'gridcell', 'data-day': date.jd, 'aria-label': label, tabindex: '-1' });
-    b.append(el('span', { class: 'cal-num', text: fa(date.jd) }));
-    if (hol.length) b.append(el('span', { class: 'cal-flag' + (off ? '' : ' soft'), 'aria-hidden': 'true' }));
-    if (ev.length) b.append(el('span', { class: 'cal-dot', 'aria-hidden': 'true' }));
-    if (hol.length) b.title = hol.map(function (h) { return h.title; }).join(' · ');
-    b.addEventListener('click', function () { if (isToday) celebrate(); select(date); });
-    return b;
-  }
-
-  function livePlane(d) {
-    var plane = el('div', { class: 'cal-plane' });
-    plane.append(
-      el('div', { class: 'cal-month-label', text: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) }),
-      weekRow(),
-      el('div', { class: 'cal-grid', role: 'grid', 'aria-label': J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) },
-        J.grid(d.jy, d.jm).map(function (day) {
-          return day ? cellButton({ jy: d.jy, jm: d.jm, jd: day }) : el('div', { class: 'cal-cell empty', 'aria-hidden': 'true' });
-        }))
-    );
-    plane.addEventListener('keydown', onGridKey);
-    return plane;
-  }
-
+  // ── one month plate ───────────────────────────────────────────────────────
   function weekRow() {
     var w = el('div', { class: 'cal-week', 'aria-hidden': 'true' });
     J.WEEK.forEach(function (name, i) { w.append(el('span', { class: i === 6 ? 'cal-fri' : '', text: name })); });
     return w;
   }
 
-  function ghostPlane(offset) {
+  function dayCell(date) {
+    var k = keyOf(date), occ = J.holidays(date), off = J.isDayOff(date);
+    var ev = state.events[k] || [], today = J.today();
+    var isToday = today.jy === date.jy && today.jm === date.jm && today.jd === date.jd;
+    var isSel = state.selected && keyOf(state.selected) === k;
+    var cls = 'cal-cell' + (off ? ' off' : occ.length ? ' occasion' : '') + (isToday ? ' today' : '') +
+      (ev.length ? ' noted' : '') + (isSel ? ' selected' : '');
+    var names = occ.map(function (o) { return o.title; });
+    var b = el('button', { type: 'button', class: cls, role: 'gridcell', 'data-day': date.jd,
+      'aria-label': J.formatDate(date) + ': ' + J.WEEK[J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd))] +
+        (names.length ? '، ' + names.join('، ') : '') + (ev.length ? '، ' + fa(ev.length) + ' یادداشت' : ''),
+      'aria-selected': isSel ? 'true' : 'false', tabindex: isSel || (!state.selected && date.jd === 1) ? '0' : '-1',
+      title: names.join(' · ') || null }, [el('span', { class: 'n', text: fa(date.jd) })]);
+    if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
+    if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
+    b.addEventListener('click', function () { if (isToday) celebrate(); select(date); });
+    return b;
+  }
+
+  function plate(d) {
+    var grid = el('div', { class: 'cal-grid', role: 'grid', 'aria-label': J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) });
+    J.grid(d.jy, d.jm).forEach(function (day) {
+      grid.append(day ? dayCell({ jy: d.jy, jm: d.jm, jd: day }) : el('div', { class: 'cal-cell empty', 'aria-hidden': 'true' }));
+    });
+    var p = el('section', { class: 'cal-plate' }, [
+      el('header', { class: 'cal-plate-head' }, [
+        el('span', { class: 'cal-month', text: J.MONTHS[d.jm - 1] }),
+        el('span', { class: 'cal-year', text: fa(d.jy) }),
+        el('span', { class: 'cal-count', text: fa(J.monthLength(d.jy, d.jm)) + ' روز' })
+      ]),
+      weekRow(),
+      grid
+    ]);
+    p.addEventListener('keydown', onKey);
+    return p;
+  }
+
+  // Neighbouring months: name and a small dot grid; no day buttons (they are one click away).
+  function wing(offset) {
     var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, offset);
-    var box = el('div', { class: 'cal-face ' + (offset < 0 ? 'prev' : 'next'), role: 'button', tabindex: '-1',
-      'aria-label': J.MONTHS[d.jm - 1] + ' ' + fa(d.jy), title: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) });
-    box.append(el('div', { class: 'cal-month-label', text: J.MONTHS[d.jm - 1] }));
-    var dots = el('div', { class: 'cal-dots', 'aria-hidden': 'true' });
+    var box = el('div', { class: 'cal-wing ' + (offset < 0 ? 'prev' : 'next'), 'aria-hidden': 'true' });
+    box.append(
+      el('span', { class: 'cal-wing-name', text: J.MONTHS[d.jm - 1] }),
+      el('span', { class: 'cal-wing-year', text: fa(d.jy) }),
+      dots(d)
+    );
+    return box;
+  }
+  function dots(d) {
+    var g = el('div', { class: 'cal-dots' });
     var start = J.weekday(J.jalaliToJdn(d.jy, d.jm, 1)), len = J.monthLength(d.jy, d.jm);
     for (var i = 0; i < 42; i++) {
       var day = i - start + 1, on = day >= 1 && day <= len;
-      var hol = on && J.isDayOff({ jy: d.jy, jm: d.jm, jd: day });
-      dots.append(el('i', { class: (on ? '' : 'off ') + (hol ? 'hol' : '') }));
+      g.append(el('i', { class: (on ? '' : 'off ') + (on && J.isDayOff({ jy: d.jy, jm: d.jm, jd: day }) ? 'off-day' : '') }));
     }
-    box.append(dots);
-    return box;
+    return g;
   }
 
-  function renderStage() {
-    var prev = ghostPlane(-1), next = ghostPlane(1), main = livePlane({ jy: state.jy, jm: state.jm });
-    stage.replaceChildren(prev, main, next);
-    prev.addEventListener('click', function () { shift(-1); });
-    next.addEventListener('click', function () { shift(1); });
-    var sel = main.querySelector('.cal-cell[data-day="' + (state.selected && state.selected.jm === state.jm && state.selected.jy === state.jy ? state.selected.jd : -1) + '"]');
-    if (sel) { sel.classList.add('selected'); sel.tabIndex = 0; }
-    markToday();
+  // ── the wheel ─────────────────────────────────────────────────────────────
+  function renderWheel() {
+    PLATES.main = plate({ jy: state.jy, jm: state.jm });
+    PLATES.prev = wing(-1);
+    PLATES.next = wing(1);
+    wheel.replaceChildren(PLATES.prev, PLATES.main, PLATES.next);
+    applyTilt();
+    var sel = PLATES.main.querySelector('.cal-cell.selected') || PLATES.main.querySelector('.cal-cell[data-day="1"]');
+    if (sel) sel.tabIndex = 0;
   }
 
-  function markToday() {
-    var t = J.today();
-    var label = doc.getElementById('cal-month-title');
-    if (label) label.textContent = J.MONTHS[state.jm - 1] + ' ' + fa(state.jy);
+  function roll(step, done) {
+    if (state.rolling || !step) { if (done) done(); return; }
+    var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, step);
+    state.jy = d.jy; state.jm = d.jm;
+    store('view', { jy: state.jy, jm: state.jm });
+    if (state.reduced) { renderWheel(); renderYear(); markHeader(); fillDetail(); if (done) done(); return; }
+    state.rolling = true;
+    var dir = step > 0 ? -1 : 1;   // RTL: the next month comes from the left
+    wheel.style.setProperty('--roll', dir * 62 + 'px');
+    wheel.classList.add('rolling');
+    var changed = false;
+    var swap = function () {
+      if (changed) return;
+      changed = true;
+      renderWheel();
+      wheel.classList.remove('rolling');
+      renderYear(); markHeader(); fillDetail();
+      if (done) done();
+      setTimeout(function () { state.rolling = false; }, 60);
+    };
+    wheel.addEventListener('transitionend', function onEnd(e) {
+      if (e.propertyName !== 'transform' || e.target !== wheel) return;
+      wheel.removeEventListener('transitionend', onEnd);
+      swap();
+    });
+    setTimeout(swap, 360);   // a slow frame still finishes the roll
+  }
+
+  function go(d, sameFrame) {
+    if (!d) return;
+    var delta = (d.jy - state.jy) * 12 + (d.jm - state.jm);
+    if (delta) { roll(delta > 0 ? 1 : -1); }
+    else { renderWheel(); renderYear(); markHeader(); fillDetail(); }
+  }
+
+  function markHeader() {
+    var m = doc.getElementById('cal-month-title');
+    if (m) m.textContent = J.MONTHS[state.jm - 1] + ' ' + fa(state.jy);
     var y = doc.getElementById('cal-year-label');
     if (y) y.textContent = fa(state.jy);
-    var nav = doc.querySelector('.cal-year-nav');
-    if (nav) nav.classList.toggle('is-current', state.jy === t.jy);
   }
 
-  function renderYear() {
-    if (!yearBox) return;
-    var today = J.today();
-    yearBox.replaceChildren(el('div', { class: 'cal-year', role: 'list', 'aria-label': 'ماه‌های سال ' + fa(state.jy) },
-      J.MONTHS.map(function (name, i) {
-        var jm = i + 1, len = J.monthLength(state.jy, jm), start = J.weekday(J.jalaliToJdn(state.jy, jm, 1));
-        var mini = el('div', { class: 'cal-mini', 'aria-hidden': 'true' });
-        for (var x = 0; x < start; x++) mini.append(el('i', { class: 'off' }));
-        for (var day = 1; day <= len; day++) {
-          var off = J.isDayOff({ jy: state.jy, jm: jm, jd: day });
-          var now = today.jy === state.jy && today.jm === jm && today.jd === day;
-          mini.append(el('i', { class: (off ? 'hol ' : '') + (now ? 'today' : '') }));
-        }
-        return el('button', { type: 'button', class: 'cal-month-card' + (jm === state.jm ? ' active' : ''), role: 'listitem',
-          'aria-current': jm === state.jm ? 'true' : null, onclick: function () { go({ jy: state.jy, jm: jm }); } },
-          [el('span', { class: 'cal-month-name', text: name }), mini]);
-      })));
+  // ── selection and the day panel ───────────────────────────────────────────
+  var pendingFocus = false;
+  function select(date, focus) {
+    state.selected = date;
+    pendingFocus = !!focus;
+    if (date.jy !== state.jy || date.jm !== state.jm) {
+      state.jy = date.jy; state.jm = date.jm;
+      store('view', { jy: state.jy, jm: state.jm });
+    }
+    // The drawn plate always reflects the selected day: the day is marked by redrawing the month, never on a
+    // cell that is about to be replaced, so a click, a jump or an arrow key all end in the same state.
+    renderWheel();
+    renderYear();
+    markHeader();
+    fillDetail(pendingFocus);
+    if (pendingFocus) {
+      pendingFocus = false;
+      var c = PLATES.main && PLATES.main.querySelector('.cal-cell.selected');
+      if (c) c.focus();
+    }
   }
 
   function fillDetail(keepTyping) {
     if (!detail) return;
     var d = state.selected || J.today(), g = J.gregorian(d), h = J.hijri(d), k = keyOf(d);
-    var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], hol = J.holidays(d), ev = state.events[k] || [];
+    var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], occ = J.holidays(d), ev = state.events[k] || [];
     var left = J.remaining(d, J.today());
     var when = left === 0 ? 'امروز' : left > 0 ? fa(left) + ' روز آینده' : fa(-left) + ' روز گذشته';
-    var focusNote = !!keepTyping;
     detail.replaceChildren(
-      el('div', { class: 'cal-detail-day' }, [
-        el('span', { class: 'cal-detail-num', text: fa(d.jd) }),
+      el('div', { class: 'cal-detail-top' }, [
+        el('span', { class: 'cal-big', text: fa(d.jd) }),
         el('span', { class: 'cal-detail-month', text: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) })
       ]),
-      el('p', { class: 'cal-detail-sub', text: wd + ' · ' + J.season(d.jm) + ' · ' + when }),
+      el('p', { class: 'cal-detail-when', text: wd + ' · ' + J.season(d.jm) + ' · ' + when }),
       el('dl', { class: 'cal-convert' }, [
         el('dt', { text: 'شمسی' }), el('dd', { text: J.formatDate(d) }),
         el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) }),
         el('dt', { text: 'قمری' }), el('dd', { text: fa(h.hy) + '/' + fa(h.hm) + '/' + fa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
       ]),
-      hol.length ? el('div', { class: 'cal-chips' }, hol.map(function (x) { return el('span', { class: 'cal-chip' + (x.kind === 'official' ? '' : ' soft'), text: x.title }); })) : null,
-      el('form', { class: 'cal-note-form', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
+      occ.length ? el('ul', { class: 'cal-chips' }, occ.map(function (o) {
+        return el('li', { class: o.kind === 'official' ? 'off' : '', text: o.title });
+      })) : null,
+      el('form', { class: 'cal-note', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
         el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
-        el('input', { id: 'cal-note', type: 'text', maxlength: '140', value: noteDraft || '', placeholder: 'یادداشت، جلسه، مهلت را بنویسید', autocomplete: 'off',
-          oninput: function () { noteDraft = this.value; }, onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(keyOf(state.selected || J.today())); } } }),
-        el('button', { class: 'btn soft', type: 'submit', text: 'افزودن' })
+        el('input', { id: 'cal-note', type: 'text', maxlength: '140', value: noteDraft, autocomplete: 'off',
+          placeholder: 'یادداشت این روز…', 'aria-label': 'یادداشت این روز',
+          oninput: function () { noteDraft = this.value; },
+          onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(k); } } }),
+        el('button', { type: 'submit', class: 'btn soft', text: 'افزودن' })
       ]),
       ev.length ? el('ul', { class: 'cal-events' }, ev.map(function (text, i) {
-        return el('li', null, [
-          el('span', { text: text }),
-          el('button', { type: 'button', class: 'cal-del', 'aria-label': 'حذف: ' + text, text: '×', onclick: function () { removeEvent(k, i); } })
-        ]);
+        return el('li', null, [el('span', { text: text }),
+          el('button', { type: 'button', class: 'cal-del', 'aria-label': 'حذف یادداشت: ' + text, text: '×', onclick: function () { removeEvent(k, i); } })]);
       })) : null,
-      el('details', { class: 'cal-deadline' }, [
-        el('summary', { text: 'شمارش مهلت از این روز' }),
-        el('div', { class: 'cal-tools' }, [
+      el('div', { class: 'cal-deadline' }, [
+        el('label', { for: 'cal-days', text: 'شمارش مهلت' }),
+        el('div', { class: 'cal-days-row' }, [
           el('input', { id: 'cal-days', type: 'number', min: '1', max: '365', value: '10', inputmode: 'numeric', 'aria-label': 'تعداد روز' }),
-          el('button', { type: 'button', class: 'btn soft', text: 'افزودن مهلت', onclick: function () { var n = J.toEn((doc.getElementById('cal-days') || {}).value || '0'); if (+n > 0) addDeadline(d, Math.min(365, +n)); } })
+          el('button', { type: 'button', class: 'btn ghost', text: 'روز', onclick: function () { var n = J.toEn((doc.getElementById('cal-days') || {}).value || '0'); if (+n > 0) addDeadline(d, Math.min(365, +n)); } })
         ]),
-        el('p', { class: 'cal-hint', text: 'این ابزار فقط روزهای تقویمی را می‌شمارد؛ مبدأ (روز ابلاغ، صدور یا تقدیم) و استثناهای قانونی را جدول مهلت‌ها تعیین می‌کند.' })
-      ]),
-      el('p', { class: 'cal-hint', text: 'یادداشت‌ها فقط در این مرورگر ذخیره می‌شوند و با پاک‌کردن دادهٔ مرورگر از بین می‌روند.' })
+        el('p', { class: 'cal-hint', text: 'فقط روزهای تقویم شمرده می‌شوند؛ مبدأ و استثناها را با جدول مهلت‌ها بسنجید.' })
+      ])
     );
-    // A day chosen by the reader starts with the note field focused: typing goes straight into the day.
-    var note = detail.querySelector('#cal-note');
-    if (focusNote && note) { try { note.focus({ preventScroll: true }); } catch (_) { note.focus(); } }
+    if (keepTyping) {
+      var note = detail.querySelector('#cal-note');
+      if (note) { try { note.focus({ preventScroll: true }); } catch (_) { note.focus(); } }
+    }
   }
 
   function addEvent(k) {
     var input = doc.getElementById('cal-note'), text = input && input.value.trim();
     if (!text) { if (input) input.focus(); return; }
-    if (!pushEvent(k, text) && input) input.value = text;   // saving failed: the text stays for a retry
+    pushEvent(k, text);
   }
   function addDeadline(d, n) {
     var end = J.addDays(d, n);
-    pushEvent(keyOf(end), 'مهلت ' + fa(n) + ' روزه از ' + J.formatDate(d));
-    go({ jy: end.jy, jm: end.jm });
-    select(end, false);
+    if (pushEvent(keyOf(end), 'مهلت ' + fa(n) + ' روزه از ' + J.formatDate(d))) { state.selected = end; go({ jy: end.jy, jm: end.jm }); }
   }
   function pushEvent(k, text) {
     (state.events[k] = state.events[k] || []).push(text.slice(0, 140));
     var saved = store('events', state.events);
-    refreshCell(k, 1);
-    fillDetail();
+    noteDraft = '';
+    if (!saved) { (state.events[k]).pop(); if (!state.events[k].length) delete state.events[k]; }
+    renderWheel(); fillDetail();
     return saved;
   }
   function removeEvent(k, i) {
@@ -238,190 +258,172 @@
     state.events[k].splice(i, 1);
     if (!state.events[k].length) delete state.events[k];
     store('events', state.events);
-    refreshCell(k, -1);
-    fillDetail();
-  }
-  function refreshCell(k, delta) {
-    var parts = k.split('-');
-    if (+parts[0] !== state.jy || +parts[1] !== state.jm) return;
-    var cell = stage && stage.querySelector('.cal-cell[data-day="' + parts[2] + '"]');
-    if (!cell) return;
-    var count = (state.events[k] || []).length;
-    cell.classList.toggle('has-events', count > 0);
-    var dot = cell.querySelector('.cal-dot');
-    if (count && !dot) cell.append(el('span', { class: 'cal-dot', 'aria-hidden': 'true' }));
-    if (!count && dot) dot.remove();
-    cell.setAttribute('aria-label', cell.getAttribute('aria-label').replace(/ — \d+ یادداشت$/, '') + (count ? ' — ' + fa(count) + ' یادداشت' : ''));
+    renderWheel(); fillDetail();
   }
 
-  // ── navigation ────────────────────────────────────────────────────────────
-  function shift(n) {
-    var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, n);
-    go({ jy: d.jy, jm: d.jm });
-  }
-  // Set while go() redraws the stage: the click that opened this day belongs to the old cell, so the
-  // day's selected state is marked on the redrawn cell by go() itself.
-  function go(d) {
-    state.jy = d.jy; state.jm = d.jm;
-    store('view', { jy: state.jy, jm: state.jm });
-    renderStage();
-    renderYear();
-    markToday();
-    if (state.selected && state.selected.jy === state.jy && state.selected.jm === state.jm) {
-      var now = stage.querySelector('.cal-cell[data-day="' + state.selected.jd + '"]');
-      if (now) { now.classList.add('selected'); now.tabIndex = 0; }
-    }
-    fillDetail();
-  }
-  function select(date, focus) {
-    state.selected = date;
-    // The day itself is marked after the stage is in its month, never on a cell about to be replaced.
-    if (date.jy !== state.jy || date.jm !== state.jm) { go({ jy: date.jy, jm: date.jm }); if (focus) { var c = stage.querySelector('.cal-cell.selected'); if (c) c.focus(); } return; }
-    Array.prototype.forEach.call(stage.querySelectorAll('.cal-cell.selected'), function (c) { c.classList.remove('selected'); c.tabIndex = -1; });
-    var cell = stage.querySelector('.cal-cell[data-day="' + date.jd + '"]');
-    if (cell) { cell.classList.add('selected'); cell.tabIndex = 0; if (focus) cell.focus(); }
-    fillDetail(focus);
-  }
-  function onGridKey(e) {
-    var focus = doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.cal-cell[data-day]');
-    if (!focus && !/^(Arrow|Home|End|Page)/.test(e.key)) return;
-    var day = focus ? +focus.dataset.day : (state.selected ? state.selected.jd : 1);
-    var moved = { jy: state.jy, jm: state.jm, jd: day };
+  // ── keyboard ──────────────────────────────────────────────────────────────
+  function onKey(e) {
+    var cell = doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.cal-cell[data-day]');
+    if (!cell && !/^(Arrow|Home|End|Page)/.test(e.key)) return;
+    var day = cell ? +cell.getAttribute('data-day') : (state.selected ? state.selected.jd : 1);
     var step = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: -7, ArrowDown: 7 };
     if (step[e.key]) {
       e.preventDefault();
-      var nd = J.addDays(moved, step[e.key]);
-      if (nd.jm !== state.jm || nd.jy !== state.jy) go({ jy: nd.jy, jm: nd.jm });
+      var nd = J.addDays({ jy: state.jy, jm: state.jm, jd: day }, step[e.key]);
       select(nd, true);
     } else if (e.key === 'PageUp' || e.key === 'PageDown') {
-      e.preventDefault(); shift(e.key === 'PageUp' ? -1 : 1);
-      var keep = state.selected || { jy: state.jy, jm: state.jm, jd: 1 };
-      select({ jy: state.jy, jm: state.jm, jd: Math.min(keep.jd, J.monthLength(state.jy, state.jm)) }, true);
+      e.preventDefault();
+      roll(e.key === 'PageUp' ? -1 : 1, function () {
+        var d = { jy: state.jy, jm: state.jm, jd: Math.min(day, J.monthLength(state.jy, state.jm)) };
+        select(d, true);
+      });
     } else if (e.key === 'Home') { e.preventDefault(); select({ jy: state.jy, jm: state.jm, jd: 1 }, true); }
     else if (e.key === 'End') { e.preventDefault(); select({ jy: state.jy, jm: state.jm, jd: J.monthLength(state.jy, state.jm) }, true); }
-    else if (e.key === 'Enter' || e.key === ' ') {
-      if (focus) { e.preventDefault(); select({ jy: state.jy, jm: state.jm, jd: day }, true); }
-    }
+    else if (e.key === 'Enter' || e.key === ' ') { if (cell) { e.preventDefault(); if (cell.tagName === 'BUTTON') cell.click(); } }
   }
 
-  // ── pointer tilt + swipe ──────────────────────────────────────────────────
-  var tilt = { x: 0, y: 0 }, target = { x: 0, y: 0 }, drag = null;
-  function applyTransform() {
-    if (stage) stage.style.transform = 'rotateX(' + (tilt.y + 7).toFixed(2) + 'deg) rotateY(' + tilt.x.toFixed(2) + 'deg)';
+  // ── tilt (a few degrees, one transform per frame) ─────────────────────────
+  var tilt = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, raf = 0, live = false, drag = null;
+  function applyTilt() {
+    if (!wheel) return;
+    wheel.style.setProperty('--tilt-x', tilt.x.toFixed(2) + 'deg');
+    wheel.style.setProperty('--tilt-y', tilt.y.toFixed(2) + 'deg');
   }
   function loop() {
-    tilt.x += (target.x - tilt.x) * 0.09;
-    tilt.y += (target.y - tilt.y) * 0.09;
-    applyTransform();
-    if (Math.abs(target.x - tilt.x) > 0.02 || Math.abs(target.y - tilt.y) > 0.02) raf = requestAnimationFrame(loop);
+    tilt.x += (aim.x - tilt.x) * 0.12;
+    tilt.y += (aim.y - tilt.y) * 0.12;
+    applyTilt();
+    if (Math.abs(aim.x - tilt.x) > 0.02 || Math.abs(aim.y - tilt.y) > 0.02) raf = requestAnimationFrame(loop);
     else raf = 0;
   }
   function wake() { if (!raf && !state.reduced && live) raf = requestAnimationFrame(loop); }
-  function plane() { return stage && stage.querySelector('.cal-plane'); }
 
   function wireStage() {
     stage.addEventListener('pointermove', function (e) {
       if (state.reduced) return;
-      var box = stage.getBoundingClientRect();
       if (drag) {
-        var dx = e.clientX - drag.x, p = plane();
-        if (p) p.style.transform = 'translateX(' + dx + 'px) rotateY(' + (dx * 0.05).toFixed(2) + 'deg)';
+        var dx = e.clientX - drag.x;
+        wheel.style.setProperty('--drag', dx + 'px');
         return;
       }
-      target.x = ((e.clientX - box.left) / box.width - 0.5) * -7;
-      target.y = ((e.clientY - box.top) / box.height - 0.5) * 5;
+      if (e.pointerType === 'touch') return;   // a finger is for scrolling and swiping, not for tilt
+      var r = stage.getBoundingClientRect();
+      aim.x = ((e.clientX - r.left) / r.width - 0.5) * -6;
+      aim.y = ((e.clientY - r.top) / r.height - 0.5) * 5;
       wake();
     });
-    stage.addEventListener('pointerleave', function () { target.x = target.y = 0; wake(); });
+    stage.addEventListener('pointerleave', function () { aim.x = aim.y = 0; wake(); });
     stage.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.cal-face')) return;
-      drag = { x: e.clientX, w: Math.max(48, Math.min(110, stage.clientWidth * 0.16)) };
+      if (e.target.closest('.cal-wing')) return;
+      drag = { x: e.clientX, w: Math.max(40, stage.clientWidth * 0.12) };
       stage.classList.add('dragging');
-      try { stage.setPointerCapture(e.pointerId); } catch (_) { /* pointer capture is optional */ }
+      try { stage.setPointerCapture(e.pointerId); } catch (_) { /* optional */ }
     });
     function release(e) {
       if (!drag) return;
-      var dx = e.clientX - drag.x, threshold = drag.w;
+      var dx = (e && e.clientX ? e.clientX : drag.x) - drag.x, threshold = drag.w;
       drag = null;
       stage.classList.remove('dragging');
-      var p = plane();
-      if (p) p.style.transform = '';
-      if (Math.abs(dx) > threshold) shift(dx > 0 ? -1 : 1);   // RTL: dragging right reveals the previous month
+      wheel.style.setProperty('--drag', '0px');
+      if (Math.abs(dx) > threshold) roll(dx > 0 ? -1 : 1);
     }
     stage.addEventListener('pointerup', release);
-    stage.addEventListener('pointercancel', function () { drag = null; stage.classList.remove('dragging'); var p = plane(); if (p) p.style.transform = ''; });
+    stage.addEventListener('pointercancel', function () { drag = null; stage.classList.remove('dragging'); wheel.style.setProperty('--drag', '0px'); });
     stage.addEventListener('wheel', function (e) {
-      if (Math.abs(e.deltaX) < Math.abs(e.deltaY) * 0.6) return;
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 0.6) return;
       e.preventDefault();
       var now = performance.now();
-      if (now - (stage._wheel || 0) < 350) return;
+      if (stage._wheel && now - stage._wheel < 420) return;
       stage._wheel = now;
-      shift(e.deltaX > 0 ? -1 : 1);
+      roll(e.deltaX > 0 ? -1 : 1);
     }, { passive: false });
+    stage.addEventListener('click', function (e) {
+      if (e.target.closest('.cal-wing.prev')) roll(-1);
+      if (e.target.closest('.cal-wing.next')) roll(1);
+    });
   }
 
-  // ── date converter: one date in, the other two calendars and the working-day span out ──
-  function converterCard() {
+  function celebrate() {
+    if (state.reduced) return;
+    var r = stage.getBoundingClientRect();
+    var c = el('canvas', { class: 'cal-spark', 'aria-hidden': 'true' });
+    stage.append(c);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    var ctx = c.getContext('2d'), colors = ['#f59e0b', '#2563eb', '#059669', '#dc2626'], parts = [];
+    for (var i = 0; i < 60; i++) {
+      var a = Math.random() * Math.PI * 2, v = 1.6 + Math.random() * 4;
+      parts.push({ x: c.width / 2, y: c.height * 0.42, vx: Math.cos(a) * v * dpr, vy: Math.sin(a) * v * dpr, life: 1, s: (1.5 + Math.random() * 2) * dpr, c: colors[i % 4] });
+    }
+    if (!ctx) { c.remove(); return; }
+    var t0 = performance.now();
+    (function frame(t) {
+      ctx.clearRect(0, 0, c.width, c.height);
+      parts.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.vy += 0.1 * dpr; p.life -= 0.015; });
+      parts = parts.filter(function (p) { return p.life > 0; });
+      parts.forEach(function (p) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s); });
+      if (parts.length && t - t0 < 1400) requestAnimationFrame(frame);
+      else c.remove();
+    })(t0);
+  }
+
+  // ── year strip ────────────────────────────────────────────────────────────
+  function renderYear() {
+    if (!yearBox) return;
+    var today = J.today();
+    yearBox.replaceChildren(el('div', { class: 'cal-year', role: 'list', 'aria-label': 'ماه‌های ' + fa(state.jy) },
+      J.MONTHS.map(function (name, i) {
+        var jm = i + 1, len = J.monthLength(state.jy, jm), start = J.weekday(J.jalaliToJdn(state.jy, jm, 1));
+        var mini = el('div', { class: 'cal-mini', 'aria-hidden': 'true' });
+        for (var x = 0; x < start; x++) mini.append(el('i', { class: 'off' }));
+        for (var day = 1; day <= len; day++) {
+          var hol = J.isDayOff({ jy: state.jy, jm: jm, jd: day });
+          var now = today.jy === state.jy && today.jm === jm && today.jd === day;
+          mini.append(el('i', { class: (hol ? 'off-day ' : '') + (now ? 'today' : '') }));
+        }
+        return el('button', { type: 'button', class: 'cal-month-card' + (jm === state.jm ? ' active' : ''), role: 'listitem',
+          'aria-current': jm === state.jm ? 'true' : null,
+          onclick: function () { select({ jy: state.jy, jm: jm, jd: 1 }); } },
+          [el('span', { class: 'cal-month-name', text: name }), mini]);
+      })));
+  }
+
+  // ── date converter ────────────────────────────────────────────────────────
+  function converter() {
     var out = el('div', { class: 'cal-conv-out', 'aria-live': 'polite' });
-    var input = el('input', { id: 'cal-conv-in', type: 'text', inputmode: 'numeric', maxlength: '12', placeholder: '۱۴۰۵/۰۹/۳۰',
-      autocomplete: 'off', 'aria-describedby': 'cal-conv-help' });
+    var input = el('input', { id: 'cal-conv-in', type: 'text', inputmode: 'numeric', maxlength: '12', placeholder: '۱۴۰۵/۰۹/۳۰', autocomplete: 'off', 'aria-label': 'تاریخ برای تبدیل' });
     var kind = el('select', { id: 'cal-conv-kind', 'aria-label': 'مبدأ تاریخ' }, [
-      el('option', { value: 'jalali', text: 'شمسی' }), el('option', { value: 'latin', text: 'میلادی' }), el('option', { value: 'hijri', text: 'قمری' })
-    ]);
+      el('option', { value: 'jalali', text: 'شمسی' }), el('option', { value: 'latin', text: 'میلادی' }), el('option', { value: 'hijri', text: 'قمری' })]);
+    function numbers(raw) {
+      var p = String(J.toEn(raw)).split(/[^0-9]+/).filter(Boolean).map(Number);
+      return p.length === 3 ? p : null;
+    }
     function run() {
       var raw = (input.value || '').trim(), d = null, from = kind.value;
-      if (!raw) { out.replaceChildren(el('p', { class: 'cal-hint', text: 'تاریخ را به شکل سال/ماه/روز بنویسید؛ ارقام فارسی و لاتین هر دو پذیرفته است.' })); return; }
+      if (!raw) { out.replaceChildren(el('p', { class: 'cal-hint', text: 'تاریخ را مثل ۱۴۰۵/۰۹/۳۰ بنویسید؛ ارقام فارسی و لاتین هر دو پذیرفته است.' })); return; }
       if (from === 'jalali') d = J.parse(raw);
-      else if (from === 'latin') d = fromGregorian(raw);
-      else d = fromHijri(raw);
+      else {
+        var p = numbers(raw);
+        if (p) d = from === 'latin' ? (p[0] >= 622 && p[0] <= 2200 ? J.gregorianToJalali(p[0], p[1], p[2]) : null) : J.jdnToJalali(J.hijriToJdn(p[0], p[1], p[2]));
+      }
       input.classList.toggle('bad', !d);
       input.setAttribute('aria-invalid', d ? 'false' : 'true');
-      if (!d) {
-        var converted = from === 'jalali' ? J.parseGregorian(raw) : null;
-        out.replaceChildren(el('p', { class: 'cal-hint', text: converted ?
-          'این شکل تاریخ شمسی نیست؛ گویا تاریخ میلادی است: ' + J.formatDate(converted) + ' (برای محاسبه، مبدأ را «میلادی» کنید).' :
-          'تاریخ درست خوانده نشد یا چنین روزی در تقویم نیست.' }));
-        return;
-      }
-      var g = J.gregorian(d), h = J.hijri(d), wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))];
+      if (!d) { out.replaceChildren(el('p', { class: 'cal-hint', text: 'تاریخ درست خوانده نشد یا چنین روزی در تقویم نیست.' })); return; }
+      var g = J.gregorian(d), h = J.hijri(d), wd = J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd));
       out.replaceChildren(
         el('dl', { class: 'cal-convert' }, [
-          el('dt', { text: 'شمسی' }), el('dd', { text: J.formatDate(d) + ' · ' + wd }),
-          el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) + (' · ' + J.WEEK[(J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd)) - 2 + 7) % 7]) }),
-          el('dt', { text: 'قمری' }), el('dd', { text: J.toFa(h.hy) + '/' + J.toFa(h.hm) + '/' + J.toFa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
+          el('dt', { text: 'شمسی' }), el('dd', { text: J.formatDate(d) + ' · ' + J.WEEK[wd] }),
+          el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) + ' · ' + J.WEEK[(wd - 2 + 7) % 7] }),
+          el('dt', { text: 'قمری' }), el('dd', { text: fa(h.hy) + '/' + fa(h.hm) + '/' + fa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
         ]),
         el('div', { class: 'cal-weekdays' }, J.WEEK.map(function (name, i) {
-          var target = addWeekday(d, i);
-          return el('button', { type: 'button', class: 'btn ghost', title: J.formatDate(target),
-            'aria-label': 'نزدیک‌ترین ' + name + ': ' + J.formatDate(target),
-            onclick: function () { show(target); } },
-            [el('span', { text: (i === J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd)) ? 'این ' : '') + name }), el('b', { text: fa(target.jd) + ' ' + J.MONTHS[target.jm - 1] })]);
+          var delta = (i - wd + 7) % 7, target = J.addDays(d, delta);
+          return el('button', { type: 'button', class: 'cal-wd', 'aria-label': (delta ? 'نزدیک‌ترین ' : 'همین ') + name + ': ' + J.formatDate(target), onclick: function () { input.value = J.formatDate(target); kind.value = 'jalali'; run(); } },
+            [el('span', { text: name }), el('b', { text: fa(target.jd) }), el('em', { text: J.MONTHS[target.jm - 1] })]);
         })),
-        el('button', { type: 'button', class: 'btn soft', text: 'دیدن این روز در تقویم', onclick: function () { go({ jy: d.jy, jm: d.jm }); select(d, true); } })
+        el('button', { type: 'button', class: 'btn ghost cal-see', text: 'دیدن این روز در تقویم', onclick: function () { select(d); stage.scrollIntoView({ block: 'nearest' }); } })
       );
     }
-    function numbers(raw) {
-      var parts = J.toEn(raw).split(/[^0-9]+/).filter(Boolean).map(Number);
-      return parts.length === 3 ? parts : null;
-    }
-    function fromGregorian(raw) {
-      var p = numbers(raw);
-      if (!p || p[0] < 622 || p[0] > 2200) return null;
-      var g = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
-      if (g.getUTCFullYear() !== p[0] || g.getUTCMonth() + 1 !== p[1] || g.getUTCDate() !== p[2]) return null;
-      return J.gregorianToJalali(p[0], p[1], p[2]);
-    }
-    function fromHijri(raw) {
-      var p = numbers(raw);
-      if (!p || p[0] < 1300 || p[0] > 1600 || p[1] < 1 || p[1] > 12 || p[2] < 1 || p[2] > 30) return null;
-      return J.jdnToJalali(J.hijriToJdn(p[0], p[1], p[2]));
-    }
-    function addWeekday(date, wd) {
-      var now = J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd));
-      var delta = (wd - now + 7) % 7;
-      return J.addDays(date, delta);
-    }
-    function show(date) { input.value = J.formatDate(date); kind.value = 'jalali'; run(); }
     input.addEventListener('input', run);
     kind.addEventListener('change', run);
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(); } });
@@ -430,7 +432,7 @@
       el('h2', { id: 'cal-conv-h', text: 'تبدیل تاریخ' }),
       el('div', { class: 'cal-conv-form' }, [kind, input]),
       out,
-      el('p', { id: 'cal-conv-help', class: 'cal-hint', text: 'روزهای هفته از شمسی محاسبه می‌شوند؛ دکمهٔ هر روز همان روز هفته را در تاریخ مبدأ نشان می‌دهد. تاریخ قمری جدولی و تقریبی است.' })
+      el('p', { class: 'cal-hint', text: 'روزهای هفته از تاریخ شمسی محاسبه می‌شوند. تاریخ قمری جدولی و تقریبی است.' })
     ]);
   }
 
@@ -440,82 +442,75 @@
     state.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var saved = store('view') || {}, now = J.today();
     state.jy = saved.jy || now.jy;
-    state.jm = saved.jm && saved.jm >= 1 && saved.jm <= 12 ? saved.jm : now.jm;
+    state.jm = saved.jm >= 1 && saved.jm <= 12 ? saved.jm : now.jm;
     state.selected = { jy: state.jy, jm: state.jm, jd: 1 };
     state.events = store('events') || {};
 
-    var head = el('div', { class: 'cal-head' }, [
+    var nav = el('div', { class: 'cal-head' }, [
       el('div', { class: 'cal-nav' }, [
-        el('button', { type: 'button', class: 'btn ghost', id: 'cal-prev', 'aria-label': 'ماه قبل', text: '‹' }),
-        el('button', { type: 'button', class: 'btn soft', id: 'cal-today', text: 'امروز' }),
-        el('button', { type: 'button', class: 'btn ghost', id: 'cal-next', 'aria-label': 'ماه بعد', text: '›' })
+        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-next', 'aria-label': 'ماه بعد', text: '‹' }),
+        el('button', { type: 'button', class: 'cal-today', id: 'cal-today', text: 'امروز' }),
+        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-prev', 'aria-label': 'ماه قبل', text: '›' })
       ]),
-      el('div', { class: 'cal-title', id: 'cal-month-title', 'aria-live': 'polite' }, []),
+      el('h2', { class: 'cal-month-title', id: 'cal-month-title', 'aria-live': 'polite' }),
       el('div', { class: 'cal-year-nav' }, [
-        el('button', { type: 'button', class: 'btn ghost', id: 'cal-year-prev', 'aria-label': 'سال قبل', text: '»' }),
-        el('span', { id: 'cal-year-label' }, []),
-        el('button', { type: 'button', class: 'btn ghost', id: 'cal-year-next', 'aria-label': 'سال بعد', text: '«' })
+        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-year-next', 'aria-label': 'سال بعد', text: '»' }),
+        el('span', { id: 'cal-year-label' }),
+        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-year-prev', 'aria-label': 'سال قبل', text: '«' })
       ]),
-      el('form', { class: 'cal-jump', onsubmit: function (e) { e.preventDefault(); jumpTo(); } }, [
-        el('label', { class: 'sr', for: 'cal-jump', text: 'رفتن به سال و ماه شمسی' }),
+      el('form', { class: 'cal-jump', onsubmit: function (e) { e.preventDefault(); jump(); } }, [
+        el('label', { class: 'sr', for: 'cal-jump', text: 'رفتن به تاریخ شمسی' }),
         el('input', { id: 'cal-jump', type: 'text', inputmode: 'numeric', maxlength: '10', placeholder: '۱۴۰۵/۰۹/۳۰', autocomplete: 'off' }),
-        el('button', { type: 'submit', class: 'btn ghost', text: 'برو' })
+        el('button', { type: 'submit', class: 'cal-jump-go', text: 'برو' })
       ])
     ]);
+
     stage = el('div', { class: 'cal-stage', role: 'group', 'aria-label': 'تقویم ماه؛ با کلیدهای جهت بین روزها حرکت کنید' });
-    detail = el('aside', { class: 'card cal-detail' });
+    wheel = el('div', { class: 'cal-wheel' });
+    stage.append(wheel);
+    detail = el('aside', { class: 'cal-detail', 'aria-label': 'روز انتخاب‌شده' });
     yearBox = el('div', { class: 'cal-year-wrap' });
-    var converter = converterCard();
 
     root.replaceChildren(
-      head,
+      nav,
       el('div', { class: 'cal-layout' }, [stage, detail]),
-      converter,
+      converter(),
       yearBox,
       el('p', { class: 'fine cal-source', text: 'تبدیل تاریخ‌ها حسابی است و سال کبیسهٔ رسمی ایران را رعایت می‌کند. تاریخ قمری تقریبی است و با رؤیت هلال یک روز اختلاف دارد. تعطیلات قمری برای سال‌هایی می‌آید که تقویم رسمی‌شان منتشر شده باشد.' })
     );
 
-    doc.getElementById('cal-prev').addEventListener('click', function () { shift(-1); });
-    doc.getElementById('cal-next').addEventListener('click', function () { shift(1); });
-    doc.getElementById('cal-today').addEventListener('click', function () { go(J.today()); select(J.today()); });
-    doc.getElementById('cal-year-prev').addEventListener('click', function () { go({ jy: state.jy - 1, jm: state.jm }); });
-    doc.getElementById('cal-year-next').addEventListener('click', function () { go({ jy: state.jy + 1, jm: state.jm }); });
+    doc.getElementById('cal-prev').addEventListener('click', function () { roll(-1); });
+    doc.getElementById('cal-next').addEventListener('click', function () { roll(1); });
+    doc.getElementById('cal-today').addEventListener('click', function () { var t = J.today(); state.selected = t; state.jy = t.jy; state.jm = t.jm; store('view', { jy: t.jy, jm: t.jm }); renderWheel(); renderYear(); markHeader(); fillDetail(true); });
+    doc.getElementById('cal-year-prev').addEventListener('click', function () { select({ jy: state.jy - 1, jm: state.jm, jd: 1 }); });
+    doc.getElementById('cal-year-next').addEventListener('click', function () { select({ jy: state.jy + 1, jm: state.jm, jd: 1 }); });
 
-    function jumpTo() {
-      var input = doc.getElementById('cal-jump'), raw = J.toEn(input.value || '').replace(/[^\d/]/g, '');
-      // "1405/07/15" jumps to its month and selects the day; "1405/07" to the month; "1405" to the same month.
-      // Parsed by hand: the groups of a regex must not depend on how a "/" happens to be grouped.
-      var parts = String(J.toEn(input.value || '')).trim().split('/').filter(function (x) { return x !== ''; });
-      var m = parts.length && parts[0].length === 4 && parts.length <= 3 && parts.every(function (x) { return /^\d{1,4}$/.test(x); })
-        ? [input.value, parts[0], parts[1], parts[2]] : null;
-      input.classList.toggle('bad', !m);
-      if (!m) { input.setAttribute('aria-invalid', 'true'); return; }
-      input.removeAttribute('aria-invalid');
-      var jm = m[2] ? Math.min(12, Math.max(1, +m[2])) : state.jm;
-      go({ jy: +m[1], jm: jm });
-      if (m[3]) select({ jy: +m[1], jm: jm, jd: Math.min(+m[3], J.monthLength(+m[1], jm)) });
+    function jump() {
+      var input = doc.getElementById('cal-jump'), parts = String(J.toEn(input.value || '')).trim().split('/').filter(function (x) { return x !== ''; });
+      var ok = parts.length >= 1 && parts.length <= 3 && parts[0].length === 4 && parts.every(function (x) { return /^\d{1,4}$/.test(x); });
+      input.classList.toggle('bad', !ok);
+      input.setAttribute('aria-invalid', ok ? 'false' : 'true');
+      if (!ok) return;
+      var d = { jy: +parts[0], jm: parts[1] ? Math.min(12, Math.max(1, +parts[1])) : state.jm, jd: parts[2] ? Math.min(+parts[2], J.monthLength(+parts[0], Math.min(12, Math.max(1, +parts[1])))) : 1 };
+      select(d);
     }
-    // A typed date is applied on Enter (and when the field loses focus after typing).
     var jumpInput = doc.getElementById('cal-jump');
-    jumpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); jumpTo(); } });
-    jumpInput.addEventListener('change', function () { if (jumpInput.value.trim()) jumpTo(); });
+    jumpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); jump(); } });
+    jumpInput.addEventListener('change', function () { if (jumpInput.value.trim()) jump(); });
 
-    renderStage();
-    renderYear();
-    markToday();
-    fillDetail();
+    renderWheel(); renderYear(); markHeader(); fillDetail();
     wireStage();
-    live = true;
-    applyTransform();
 
+    live = true;
     if (window.IntersectionObserver) {
-      new IntersectionObserver(function (entries) { live = entries[0].isIntersecting; if (live) wake(); }, { threshold: 0.04 }).observe(stage);
+      new IntersectionObserver(function (entries) { live = entries[0].isIntersecting; if (live) wake(); }, { threshold: 0.05 }).observe(stage);
     }
     doc.addEventListener('visibilitychange', function () { live = !doc.hidden; if (live) wake(); });
     if (window.matchMedia) {
       var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-      var onMotion = function (e) { state.reduced = e.matches; if (state.reduced) { target.x = target.y = 0; applyTransform(); } else wake(); };
-      mq.addEventListener ? mq.addEventListener('change', onMotion) : mq.addListener && mq.addListener(onMotion);
+      var onMotion = function (e) { state.reduced = e.matches; aim.x = aim.y = 0; tilt.x = tilt.y = 0; applyTilt(); };
+      if (mq.addEventListener) mq.addEventListener('change', onMotion);
+      else if (mq.addListener) mq.addListener(onMotion);
     }
   }
 
@@ -526,6 +521,6 @@
       if (note && data && data.source) note.textContent = 'منبع تعطیلات و مناسبت‌های قمری: ' + data.source + '. ' + note.textContent;
       return J.setLunar(data);
     },
-    refresh: function () { if (stage) { renderStage(); renderYear(); markToday(); fillDetail(); } }
+    refresh: function () { if (wheel) { renderWheel(); renderYear(); markHeader(); fillDetail(); } }
   };
 })();
