@@ -115,6 +115,8 @@ const assert = require('node:assert/strict');
     await page.locator('summary').filter({hasText:'آزمایشگاه مدل'}).click();
     await page.click('#lab-check');
     await page.selectOption('#model','worker:cf');
+    // Back to the plugin mode after the direct-lookup check, or the page will not call the model at all.
+    await page.selectOption('#chat-mode','general');
     await page.check('#semantic');
     await page.fill('#q','ماده ۱۰ قانون مدنی');
     await page.click('#send');
