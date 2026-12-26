@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
     const errors = [], requests = [];
     page.on('pageerror', err => { errors.push(err.message); console.error(err); });
     // No third-party page loads in a test: the analytics marker is set before any page script runs.
-    await ADD_OFF();
+    await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       requests.push(url.pathname);
