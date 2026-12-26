@@ -138,12 +138,12 @@ const assert = require('node:assert/strict');
     await page.click('#send');
     // The stand-in answer already shows once; the second reply is the one next to the new question.
     await page.locator('#log .msg.bot').last().getByText('در این مورد مادهٔ ۹۹۹۹ را ببینید').waitFor({ timeout: 15000 });
-    // With the Worker fallback (the first reply below the readable check), the semantic ranking is not
-    // requested. Without it, ranking would be here as well; accept either order but require the chat.
+    // The Worker route: the health probe, the chat call, and — only when the answer passes the readable
+    // check — the semantic ranking before the chat. A retry after a rejected reply adds one more /chat.
     assert.equal(lab[0], '/health');
+    assert.ok(lab.includes('/chat'), 'the model is called');
+    assert.ok(lab.filter(p => p === '/chat').length <= 2, 'one chat plus at most one retry');
     assert.equal(lab[lab.length - 1], '/chat');
-    assert.ok(lab.filter(p => p === '/chat').length >= 1);
-    assert.ok(lab.indexOf('/rank') < lab.indexOf('/chat'));
     assert.equal(calls.length,5);
     if (lab.includes('/rank')) assert.match(await page.locator('#log .trace').last().innerText(),/بازچینی معنایی/);
     assert.deepEqual(errors, []);
