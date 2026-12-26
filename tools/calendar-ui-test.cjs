@@ -52,10 +52,18 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // A note made on the selected day survives a reload.
     await page.fill('#cal-note', 'جلسهٔ دادگاه');
-    // The «افزودن» button is what a reader presses; Enter in the field would also submit the form.
-    await page.click('.cal-note-form button[type="submit"]');
+    const beforeClick = page.url();
+    // A reader presses «افزودن» or Enter in the field; the form then saves the day's note.
+    const button = page.locator('.cal-note-form button[type="submit"]');
+    if (!(await button.count())) throw new Error('add button missing');
+    await button.click();
+    const hrefNow = page.url();
+    if (hrefNow !== beforeClick) throw new Error('the note form navigated away: ' + beforeClick + ' -> ' + hrefNow);
     await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').length > 4, null, { timeout: 8000 })
-      .catch(() => { throw new Error('note not stored; page errors: ' + JSON.stringify(errors)); });
+      .catch(async () => {
+        const dump = await page.evaluate(() => ({ note: (document.getElementById('cal-note') || {}).value, ids: [...document.querySelectorAll('#cal-note')].length, forms: document.querySelectorAll('.cal-note-form').length }));
+        throw new Error('note not stored; ' + JSON.stringify(dump) + ' errors: ' + JSON.stringify(errors));
+      });
     // What the reader wrote is read back from the page's own store, so the two copies of the Persian text
     // are compared without depending on how this test file and the runner encode it.
     const saved = await page.evaluate(() => ({
