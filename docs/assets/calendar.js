@@ -139,24 +139,34 @@
 
   // ── public holidays ────────────────────────────────────────────────────────
   var SOLAR = {
-    1: { 1: 'نوروز', 2: 'نوروز', 3: 'نوروز', 4: 'نوروز', 12: 'روز جمهوری اسلامی', 13: 'سیزده‌بدر' },
+    1: { 1: 'نوروز', 2: 'عیدنوروز', 3: 'عیدنوروز', 4: 'عیدنوروز', 12: 'روز جمهوری اسلامی', 13: 'جشن سیزده‌بدر' },
     3: { 14: 'رحلت امام خمینی', 15: 'قیام ۱۵ خرداد' },
     11: { 22: 'پیروزی انقلاب اسلامی' },
     12: { 29: 'ملی شدن صنعت نفت' }
   };
+  // Every solar holiday is an official day off except the two cultural days marked غیرتعطیل below.
+  var NOT_OFF = {};
   // Lunar holidays drift through the solar year and are fixed by the yearly official calendar, not by
   // arithmetic. They arrive with the data (docs/data/calendar.json) and are loaded by the tab through setLunar;
   // before that only the fixed solar holidays and Fridays are known.
   var LUNAR = {};
 
   /** Holidays of one day: [{title, kind}] with kind 'official' (تعطیل) or 'religious'. */
+  /** Occasions of one day. The lunar entry is [kind, title] from the yearly calendar: تعطیل رسمی or مناسبت. */
   function holidays(date) {
     var out = [];
     var solar = SOLAR[date.jm] && SOLAR[date.jm][date.jd];
-    if (solar) out.push({ title: solar, kind: 'official' });
+    if (solar) out.push({ title: solar, kind: NOT_OFF[date.jm + '/' + date.jd] ? 'cultural' : 'official' });
     var l = LUNAR[date.jy] && LUNAR[date.jy][date.jm] && LUNAR[date.jy][date.jm][date.jd];
-    if (l) out.push({ title: l, kind: 'official' });
+    if (l) out.push({ title: Array.isArray(l) ? l[1] : l, kind: Array.isArray(l) && l[0] === 'مناسبت' ? 'cultural' : 'official' });
+    var c = CIVIC[date.jy] && CIVIC[date.jy][date.jm] && CIVIC[date.jy][date.jm][date.jd];
+    if (c) out.push({ title: c, kind: 'cultural' });
     return out;
+  }
+
+  /** Only official days off: Fridays, Nowruz, the solar anniversaries and the lunar holidays marked as such. */
+  function isDayOff(date) {
+    return weekday(jalaliToJdn(date.jy, date.jm, date.jd)) === 6 || holidays(date).some(function (h) { return h.kind === 'official'; });
   }
 
   /** Weekday + holidays, as short strings for a day cell and the detail pane. */
@@ -166,21 +176,28 @@
     return list;
   }
 
-  function isHoliday(date) {
-    return weekday(jalaliToJdn(date.jy, date.jm, date.jd)) === 6 || holidays(date).length > 0;
-  }
+  function isHoliday(date) { return isDayOff(date); }
 
   /** loadLunar({years:{"1405":{"1/10":"عاشورا", ...}}}) from docs/data/calendar.json. */
+  var CIVIC = {};
   function setLunar(data) {
-    LUNAR = {};
-    var years = (data && data.years) || {};
+    LUNAR = {}; CIVIC = {};
+    var years = (data && data.years) || {}, civil = (data && data.civil) || {};
     Object.keys(years).forEach(function (year) {
-      var days = years[year].days || years[year], map = {};
-      Object.keys(days).forEach(function (key) {
-        var parts = key.split('/'), jm = +toEn(parts[0]), jd = +toEn(parts[1]);
-        (map[jm] = map[jm] || {})[jd] = days[key];
+      var map = {};
+      Object.keys(years[year]).forEach(function (key) {
+        var parts = key.split('/');
+        (map[+toEn(parts[0])] = map[+toEn(parts[0])] || {})[+toEn(parts[1])] = years[year][key];
       });
       LUNAR[+year] = map;
+    });
+    Object.keys(civil).forEach(function (year) {
+      var map = {};
+      Object.keys(civil[year]).forEach(function (key) {
+        var parts = key.split('/');
+        (map[+toEn(parts[0])] = map[+toEn(parts[0])] || {})[+toEn(parts[1])] = civil[year][key];
+      });
+      CIVIC[+year] = map;
     });
     return Object.keys(LUNAR).length;
   }
@@ -199,7 +216,7 @@
     today: today, toFa: toFa, toEn: toEn, format: format, formatDate: formatDate, parse: parse,
     addDays: addDays, addMonths: addMonths, diff: diff, grid: grid,
     hijri: hijri, gregorian: gregorian, season: season, setLunar: setLunar, hasLunar: hasLunar,
-    holidays: holidays, events: events, isHoliday: isHoliday, remaining: remaining
+    holidays: holidays, events: events, isHoliday: isHoliday, isDayOff: isDayOff, remaining: remaining
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.Jalali = api;

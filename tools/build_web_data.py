@@ -70,7 +70,9 @@ def calendar_data():
     """Lunar holidays of the current Jalali years for the تقویم tab (docs/assets/calendar.js)."""
     path = os.path.join(ROOT, "tools", "calendar_events.json")
     raw = json.load(open(path, encoding="utf-8"))
-    return {"version": raw["version"], "years": {y: v["days"] for y, v in sorted(raw["years"].items())}}
+    return {"version": raw["version"], "source": raw.get("source", ""),
+            "years": {y: v for y, v in sorted(raw["years"].items())},
+            "civil": {y: v for y, v in sorted(raw.get("civil", {}).items())}}
 
 
 def dump(path, obj):

@@ -73,15 +73,16 @@
 
   // ── rendering ─────────────────────────────────────────────────────────────
   function cellButton(date) {
-    var k = keyOf(date), hol = J.holidays(date), fri = J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd)) === 6;
+    var k = keyOf(date), hol = J.holidays(date), off = J.isDayOff(date), fri = J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd)) === 6;
     var ev = state.events[k] || [], today = J.today();
     var isToday = today.jy === date.jy && today.jm === date.jm && today.jd === date.jd;
-    var cls = 'cal-cell' + (fri || hol.length ? ' holiday' : '') + (isToday ? ' today' : '') + (ev.length ? ' has-events' : '');
+    var cls = 'cal-cell' + (off ? ' holiday' : hol.length ? ' occasion' : '') + (isToday ? ' today' : '') + (ev.length ? ' has-events' : '');
     var label = J.formatDate(date) + (hol.length ? ' — ' + hol.map(function (h) { return h.title; }).join('، ') : '') + (ev.length ? ' — ' + ev.length + ' یادداشت' : '');
     var b = el('button', { type: 'button', class: cls, role: 'gridcell', 'data-day': date.jd, 'aria-label': label, tabindex: '-1' });
     b.append(el('span', { class: 'cal-num', text: fa(date.jd) }));
-    if (hol.length) b.append(el('span', { class: 'cal-flag', 'aria-hidden': 'true' }));
+    if (hol.length) b.append(el('span', { class: 'cal-flag' + (off ? '' : ' soft'), 'aria-hidden': 'true' }));
     if (ev.length) b.append(el('span', { class: 'cal-dot', 'aria-hidden': 'true' }));
+    if (hol.length) b.title = hol.map(function (h) { return h.title; }).join(' · ');
     b.addEventListener('click', function () { if (isToday) celebrate(); select(date); });
     return b;
   }
@@ -115,9 +116,8 @@
     var start = J.weekday(J.jalaliToJdn(d.jy, d.jm, 1)), len = J.monthLength(d.jy, d.jm);
     for (var i = 0; i < 42; i++) {
       var day = i - start + 1, on = day >= 1 && day <= len;
-      var fri = on && J.weekday(J.jalaliToJdn(d.jy, d.jm, day)) === 6;
-      var hol = on && J.holidays({ jy: d.jy, jm: d.jm, jd: day }).length > 0;
-      dots.append(el('i', { class: (on ? '' : 'off ') + (fri || hol ? 'hol' : '') }));
+      var hol = on && J.isDayOff({ jy: d.jy, jm: d.jm, jd: day });
+      dots.append(el('i', { class: (on ? '' : 'off ') + (hol ? 'hol' : '') }));
     }
     box.append(dots);
     return box;
@@ -152,9 +152,9 @@
         var mini = el('div', { class: 'cal-mini', 'aria-hidden': 'true' });
         for (var x = 0; x < start; x++) mini.append(el('i', { class: 'off' }));
         for (var day = 1; day <= len; day++) {
-          var fri = J.weekday(J.jalaliToJdn(state.jy, jm, day)) === 6, hol = J.holidays({ jy: state.jy, jm: jm, jd: day }).length > 0;
+          var off = J.isDayOff({ jy: state.jy, jm: jm, jd: day });
           var now = today.jy === state.jy && today.jm === jm && today.jd === day;
-          mini.append(el('i', { class: (fri || hol ? 'hol ' : '') + (now ? 'today' : '') }));
+          mini.append(el('i', { class: (off ? 'hol ' : '') + (now ? 'today' : '') }));
         }
         return el('button', { type: 'button', class: 'cal-month-card' + (jm === state.jm ? ' active' : ''), role: 'listitem',
           'aria-current': jm === state.jm ? 'true' : null, onclick: function () { go({ jy: state.jy, jm: jm }); } },
@@ -179,7 +179,7 @@
         el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) }),
         el('dt', { text: 'قمری' }), el('dd', { text: fa(h.hy) + '/' + fa(h.hm) + '/' + fa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
       ]),
-      hol.length ? el('div', { class: 'cal-chips' }, hol.map(function (x) { return el('span', { class: 'cal-chip', text: x.title }); })) : null,
+      hol.length ? el('div', { class: 'cal-chips' }, hol.map(function (x) { return el('span', { class: 'cal-chip' + (x.kind === 'official' ? '' : ' soft'), text: x.title }); })) : null,
       el('form', { class: 'cal-note-form', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
         el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
         el('input', { id: 'cal-note', type: 'text', maxlength: '140', placeholder: 'یادداشت، جلسه، مهلت…', autocomplete: 'off' }),
@@ -370,11 +370,12 @@
           el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) + (' · ' + J.WEEK[(J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd)) - 2 + 7) % 7]) }),
           el('dt', { text: 'قمری' }), el('dd', { text: J.toFa(h.hy) + '/' + J.toFa(h.hm) + '/' + J.toFa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
         ]),
-        el('div', { class: 'cal-tools' }, J.WEEK.map(function (name, i) {
-          var target = { jy: d.jy, jm: d.jm, jd: Math.min(d.jd, J.monthLength(d.jy, d.jm)) };
-          return el('button', { type: 'button', class: 'btn ghost', text: 'همین ' + name,
-            'aria-label': 'روز ' + name + ' بعد: ' + J.formatDate(addWeekday(target, i)),
-            onclick: function () { show(addWeekday(target, i)); } });
+        el('div', { class: 'cal-weekdays' }, J.WEEK.map(function (name, i) {
+          var target = addWeekday(d, i);
+          return el('button', { type: 'button', class: 'btn ghost', title: J.formatDate(target),
+            'aria-label': 'نزدیک‌ترین ' + name + ': ' + J.formatDate(target),
+            onclick: function () { show(target); } },
+            [el('span', { text: (i === J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd)) ? 'این ' : '') + name }), el('b', { text: fa(target.jd) + ' ' + J.MONTHS[target.jm - 1] })]);
         })),
         el('button', { type: 'button', class: 'btn soft', text: 'دیدن این روز در تقویم', onclick: function () { go({ jy: d.jy, jm: d.jm }); select(d, true); } })
       );
@@ -451,7 +452,7 @@
       el('div', { class: 'cal-layout' }, [stage, detail]),
       converter,
       yearBox,
-      el('p', { class: 'fine', text: 'تبدیل تاریخ‌ها حسابی و بر پایهٔ سال کبیسهٔ رسمی ایران انجام می‌شود. تاریخ قمری تقریبی است و با رؤیت هلال یک روز اختلاف دارد. تعطیلات قمری برای سال‌هایی نشان داده می‌شوند که تقویم رسمی‌شان منتشر شده باشد (اکنون ۱۴۰۵).' })
+      el('p', { class: 'fine cal-source', text: 'تبدیل تاریخ‌ها حسابی است و سال کبیسهٔ رسمی ایران را رعایت می‌کند. تاریخ قمری تقریبی است و با رؤیت هلال یک روز اختلاف دارد. تعطیلات قمری برای سال‌هایی می‌آید که تقویم رسمی‌شان منتشر شده باشد.' })
     );
 
     doc.getElementById('cal-prev').addEventListener('click', function () { shift(-1); });
@@ -490,7 +491,11 @@
 
   window.CalendarTab = {
     mount: mount,
-    setLunar: function (data) { return J.setLunar(data); },
+    setLunar: function (data) {
+      var note = doc.querySelector('.cal-source');
+      if (note && data && data.source) note.textContent = 'منبع تعطیلات و مناسبت‌های قمری: ' + data.source + '. ' + note.textContent;
+      return J.setLunar(data);
+    },
     refresh: function () { if (stage) { renderStage(); renderYear(); markToday(); fillDetail(); } }
   };
 })();

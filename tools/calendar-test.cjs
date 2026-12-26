@@ -78,11 +78,14 @@ assert.deepEqual(J.events({ jy: 1404, jm: 1, jd: 8 }), ['جمعه']);
 // Lunar holidays arrive with the yearly data, not from arithmetic.
 assert.ok(!J.events({ jy: 1405, jm: 9, jd: 20 }).includes('عید فطر'));
 assert.equal(J.setLunar(require('../tools/calendar_events.json')), 1);
-assert.ok(J.events({ jy: 1405, jm: 9, jd: 20 }).includes('عید فطر'));
-assert.ok(J.events({ jy: 1405, jm: 1, jd: 10 }).includes('عاشورا'));
+assert.ok(J.events({ jy: 1405, jm: 12, jd: 8 }).includes('سالروز استقلال کانون وکلای دادگستری و روز وکیل مدافع'));
+assert.ok(J.events({ jy: 1405, jm: 2, jd: 19 }).some(t => t.indexOf('عید سعید فطر') >= 0));
+assert.ok(J.events({ jy: 1405, jm: 4, jd: 4 }).some(t => t.indexOf('عاشورا') >= 0));
+assert.ok(J.isDayOff({ jy: 1405, jm: 4, jd: 4 }), 'عاشورا تعطیل است');
+assert.ok(!J.isDayOff({ jy: 1405, jm: 12, jd: 2 }), 'روز پدر تعطیل رسمی نیست');
 assert.equal(J.hasLunar(1406), false);
 assert.equal(J.isHoliday({ jy: 1404, jm: 1, jd: 1 }), true);
-assert.equal(J.isHoliday({ jy: 1405, jm: 9, jd: 21 }), false);
+assert.equal(J.isHoliday({ jy: 1405, jm: 7, jd: 1 }), false);
 
 // Text helpers.
 assert.equal(J.toFa(1405), '۱۴۰۵');
