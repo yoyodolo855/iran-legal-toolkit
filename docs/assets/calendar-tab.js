@@ -126,12 +126,13 @@
   }
 
   function roll(step, done) {
-    if (state.rolling || !step) { if (done) done(); return; }
+    if (!step) { if (done) done(); return; }
+    // A press during a roll moves the wheel from where it is; the frames that are still pending finish first.
+    var swaps = state.swaps || (state.swaps = []);
     var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, step);
     state.jy = d.jy; state.jm = d.jm;
     store('view', { jy: state.jy, jm: state.jm });
     if (state.reduced) { renderWheel(); renderYear(); markHeader(); fillDetail(); if (done) done(); return; }
-    state.rolling = true;
     var dir = step > 0 ? -1 : 1;   // RTL: the next month comes from the left
     wheel.style.setProperty('--roll', dir * 62 + 'px');
     wheel.classList.add('rolling');
@@ -142,15 +143,23 @@
       renderWheel();
       wheel.classList.remove('rolling');
       renderYear(); markHeader(); fillDetail();
+      var i = swaps.indexOf(swap);
+      if (i >= 0) swaps.splice(i, 1);
+      if (!swaps.length) state.rolling = false;
       if (done) done();
-      setTimeout(function () { state.rolling = false; }, 60);
     };
+    swaps.push(swap);
     wheel.addEventListener('transitionend', function onEnd(e) {
       if (e.propertyName !== 'transform' || e.target !== wheel) return;
       wheel.removeEventListener('transitionend', onEnd);
       swap();
     });
-    setTimeout(swap, 360);   // a slow frame still finishes the roll
+    if (!state.rolling) {
+      state.rolling = true;
+      setTimeout(function () {                               // a slow frame still finishes the roll
+        while (swaps.length) swaps[0]();
+      }, 360);
+    }
   }
 
   function go(d, sameFrame) {
