@@ -54,8 +54,7 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // A note made on the selected day survives a reload. The field is unique on the page, so it is found
     // by its id and the text is typed into it; the note is added with the button a reader presses.
-    await page.fill('#cal-jump', '۱۴۰۵/۰۹/۰۱');
-    await page.press('#cal-jump', 'Enter');
+    // (No second jump here: the day ۱ آذر ۱۴۰۵ is already selected above, and the field is read as it is now.)
     const note = page.locator('#cal-note');
     const noteError = await page.evaluate(() => {
       const i = document.getElementById('cal-note');
