@@ -165,6 +165,7 @@ def apply(key, dry=False):
         # Site pages sometimes replace a long article (lists of conditions, crimes, tables) by a note;
         # that is a gap of the page, not the text of the act, so the repository text stays.
         lost = len(re.findall(r"مورد|بند|ردیف", original)) - len(re.findall(r"مورد|بند|ردیف", body))
+        lost += original.count("الف —") + original.count("الف ـ") - body.count("الف —") - body.count("الف ـ")
         editorial = (bool(re.search(r"(?:جداول|متن|مفاد|مواد|جدول).{0,40}?ذکر نشده است|متن این مصوبه هنوز وارد سامانه نشده|درج نشده است\.?$", body))
                      or "قانون شوراهای حل اختلاف" in body or lost > 2)
         red = "red" in art["cls"]
