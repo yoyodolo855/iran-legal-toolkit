@@ -51,7 +51,11 @@ const ADD_OFF = page => page.addInitScript(() => {
     await note.click();
     console.log('DEBUG focus', JSON.stringify(await page.evaluate(() => {
       const a = document.activeElement, n = document.getElementById('cal-note');
-      return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length };
+      const b = n.getBoundingClientRect();
+      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length,
+        top: top && (top.id || top.className || top.tagName), rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)],
+        hasFocus: document.hasFocus(), tabIndex: n.tabIndex, disabled: n.disabled };
     })));
     await page.keyboard.type('جلسهٔ دادگاه');
     await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
