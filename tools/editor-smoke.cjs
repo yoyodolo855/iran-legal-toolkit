@@ -118,12 +118,14 @@ const assert = require('node:assert/strict');
     await page.check('#semantic');
     await page.fill('#q','ماده ۱۰ قانون مدنی');
     await page.click('#send');
-    await page.waitForFunction(()=>!document.querySelector('#send').disabled);
+    // The reply is checked for readable Persian before display, so wait for the answer itself and not just
+    // for the send button (which also frees while the first reply is still being validated).
+    await page.locator('#log').getByText('۹۹۹۹').first().waitFor({ timeout: 15000 });
     assert.deepEqual(lab,['/health']);
     await page.selectOption('#chat-mode','general');
     await page.fill('#q','ابطال رای داوری چیست؟');
     await page.click('#send');
-    await page.waitForFunction(()=>document.querySelector('#log').innerText.includes('۹۹۹۹'));
+    await page.locator('#log').getByText('۹۹۹۹').nth(1).waitFor({ timeout: 15000 });
     assert.deepEqual(lab,['/health','/rank','/chat']);
     assert.equal(calls.length,5);
     assert.match(await page.locator('#log .trace').last().innerText(),/بازچینی معنایی/);
