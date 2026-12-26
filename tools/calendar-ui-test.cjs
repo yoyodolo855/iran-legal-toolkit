@@ -54,7 +54,14 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // A note made on the selected day survives a reload. The field is unique on the page, so it is found
     // by its id and the text is typed into it; the note is added with the button a reader presses.
-    // (No second jump here: the day ۱ آذر ۱۴۰۵ is already selected above, and the field is read as it is now.)
+    // The note field is opened only inside the real panel: a hidden ancestor would refuse the typing.
+    await page.locator('#calendar .cal-panel-check').count();
+    console.log('DEBUG visibility', JSON.stringify(await page.evaluate(() => {
+      const n = document.getElementById('cal-note');
+      const chain = [];
+      for (let e = n; e && chain.length < 8; e = e.parentElement) chain.push((e.tagName || '') + (e.id ? '#' + e.id : '') + (e.hidden ? '[hidden]' : '') + (e.style && e.style.display ? '[display:' + e.style.display + ']' : '') + (e.getAttribute('aria-hidden') ? '[aria-hidden]' : ''));
+      return { chain, focusedBefore: document.activeElement && document.activeElement.id };
+    })));
     const note = page.locator('#cal-note');
     const noteError = await page.evaluate(() => {
       const i = document.getElementById('cal-note');
