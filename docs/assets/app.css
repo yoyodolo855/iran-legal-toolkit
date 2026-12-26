@@ -358,6 +358,9 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .cal-jump{margin-inline-start:auto}
 }
 @media (max-width:560px){
+  .cal-week{font-size:13px}
+  .cal-week .long{display:none}
+  .cal-week .short{display:inline;color:var(--ink2)}
   .cal-jump{width:100%;order:3}
   .cal-year-nav{margin-inline-start:auto}
   .cal-jump input{flex:1;width:auto}
