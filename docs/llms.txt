@@ -1,0 +1,33 @@
+# جعبه‌ابزار حقوقی ایران (Iran Legal Toolkit)
+
+> ابزار آزاد و رایگان برای پرسش حقوقی با استناد به متن قانون ایران، نوشتن دادخواست و شکواییه و لایحه و قرارداد،
+> محاسبهٔ هزینهٔ دادرسی، ویرایشگر متن حقوقی فارسی، و تقویم شمسی با مهلت‌ها. نویسنده: yoyodolo، مجوز CC BY 4.0.
+> متن 64 قانون و آیین‌نامهٔ ایران، آرای وحدت رویه تا مهر ۱۴۰۵، و نظریه‌های مشورتی ۱۴۰۴ و ۱۴۰۵ در بسته هست.
+> ابزار جای وکیل را نمی‌گیرد و نتیجه پرونده را تضمین نمی‌کند.
+
+## ابزارها
+
+- [پرسش حقوقی با متن قانون](https://yoyodolo855.github.io/iran-legal-toolkit/?tool=chat)
+- [هزینهٔ دادرسی ۱۴۰۵ و برآورد دیه](https://yoyodolo855.github.io/iran-legal-toolkit/?tool=fee)
+- [ویرایشگر متن حقوقی و فایل ورد فارسی](https://yoyodolo855.github.io/iran-legal-toolkit/?tool=editor)
+- [تقویم شمسی ۱۴۰۵ و تبدیل تاریخ (میلادی، قمری)](https://yoyodolo855.github.io/iran-legal-toolkit/?tool=calendar)
+- [دانلود و نصب پلاگین حقوقی برای هوش مصنوعی](https://yoyodolo855.github.io/iran-legal-toolkit/?tool=install)
+
+## صفحه‌های حقوقی
+
+- [فهرست مواد قانون و آرای وحدت رویه](https://yoyodolo855.github.io/iran-legal-toolkit/articles.html): جست‌وجوی متن رسمی ۶۴ قانون ایران، ماده‌به‌ماده، و آرای وحدت رویهٔ دیوان عالی کشور با لینک مستقیم به هر ماده.
+- [مادهٔ ۱۰ قانون مدنی](https://yoyodolo855.github.io/iran-legal-toolkit/ماده-۱۰-قانون-مدنی.html): متن مادهٔ ۱۰ قانون مدنی (قراردادهای خصوصی نسبت به کسانی که آن را منعقد نموده‌اند)، همراه با مواد نزدیک و راهنمای خواندن.
+- [هزینهٔ دادرسی ۱۴۰۵ (محاسبهٔ دقیق)](https://yoyodolo855.github.io/iran-legal-toolkit/hazineh-dadrasi-1405.html): جدول نرخ هزینهٔ دادرسی ۱۴۰۵ از قانون بودجه و کارمزد دفاتر خدمات الکترونیک قضایی، با ماشین‌حساب و مثال محاسبه.
+- [مهلت تجدیدنظر ۱۴۰۵](https://yoyodolo855.github.io/iran-legal-toolkit/mohlat-tajdid-nazar.html): مهلت قانونی تجدیدنظر در احکام مدنی و کیفری، مبانی قانونی، شمارش روزها و استثناها؛ با نمونهٔ لایحهٔ تجدیدنظرخواهی.
+- [چک برگشتی: گام‌به‌گام](https://yoyodolo855.github.io/iran-legal-toolkit/chek-bargashti.html): از گواهی عدم پرداخت تا شکایت کیفری و مطالبهٔ مبلغ چک؛ مدارک لازم، مهلت‌ها و مسیر دادگاه صلح.
+- [مهریه: مطالبه و اجرا](https://yoyodolo855.github.io/iran-legal-toolkit/mahr-bahreh.html): مطالبهٔ مهریه، تقسیم به نسبت شاخص، اجرای ثبت، حق حبس و نکته‌های مادهٔ ۱۰۸۲ قانون مدنی.
+
+## فایل‌های قابل دانلود
+
+- [فایل قابل حمل کامل (Markdown)](https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit-portable.md)
+- [اسکیل کامل](https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/iran-legal-toolkit-skill.zip)
+- [متن قوانین، ماده‌به‌ماده](https://github.com/yoyodolo855/iran-legal-toolkit/raw/main/dist/laws.zip)
+
+## منبع متن قوانین
+
+سامانهٔ ملی قوانین و مقررات (qavanin.ir) و مرکز پژوهش‌های مجلس (rc.majlis.ir). هر فایل قانون ابتدای خود منبع و تاریخ اصلاحاتش را می‌گوید.

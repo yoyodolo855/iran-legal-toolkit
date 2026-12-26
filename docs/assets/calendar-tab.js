@@ -464,8 +464,10 @@
     function jumpTo() {
       var input = doc.getElementById('cal-jump'), raw = J.toEn(input.value || '').replace(/[^\d/]/g, '');
       // "1405/07/15" jumps to its month and selects the day; "1405/07" to the month; "1405" to the same month.
-      var m = /^(\d{4})(?:\/?(\d{1,2})(?:\/?(\d{1,2}))?)?$/.exec(raw);
-      if (m && m[2] && m[3] && J.parse(m[1] + '/' + m[2] + '/' + m[3])) m = [m[0], m[1], m[2], m[3]];
+      // Parsed by hand: the groups of a regex must not depend on how a "/" happens to be grouped.
+      var parts = String(J.toEn(input.value || '')).trim().split('/').filter(function (x) { return x !== ''; });
+      var m = parts.length && parts[0].length === 4 && parts.length <= 3 && parts.every(function (x) { return /^\d{1,4}$/.test(x); })
+        ? [input.value, parts[0], parts[1], parts[2]] : null;
       input.classList.toggle('bad', !m);
       if (!m) { input.setAttribute('aria-invalid', 'true'); return; }
       input.removeAttribute('aria-invalid');
@@ -473,6 +475,10 @@
       go({ jy: +m[1], jm: jm });
       if (m[3]) select({ jy: +m[1], jm: jm, jd: Math.min(+m[3], J.monthLength(+m[1], jm)) });
     }
+    // A typed date is applied on Enter (and when the field loses focus after typing).
+    var jumpInput = doc.getElementById('cal-jump');
+    jumpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); jumpTo(); } });
+    jumpInput.addEventListener('change', function () { if (jumpInput.value.trim()) jumpTo(); });
 
     renderStage();
     renderYear();

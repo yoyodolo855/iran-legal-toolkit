@@ -12,7 +12,7 @@ Writes docs/data/:
 
 The browser loads manifest + guides once, then fetches only the law or ruling files a question needs.
 """
-import importlib.util, json, math, os, re, shutil, sys, unicodedata
+import importlib.util, json, math, os, re, shutil, subprocess, sys, unicodedata
 from collections import Counter
 
 sys.dont_write_bytecode = True
@@ -130,6 +130,9 @@ def main():
     stamped = re.sub(r'((?:src|href)="assets/[\w.-]+\.(?:js|css))(?:\?v=[\w.-]*)?"', lambda m: f'{m.group(1)}?v={version}"', html)
     if stamped != html:
         open(index, "w", encoding="utf-8").write(stamped)
+    # The crawlable legal pages and the sitemap read from OUT, so they are rebuilt after every data release.
+    for tool in ("build_pages.py", "build_seo.py"):
+        subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", tool)], check=True, capture_output=True)
     size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) for f in fs)
     print(f"web data: {len(laws)} laws, {len(rulings)} ruling files, {len(guides)} guide files, {size // 1024} KB")
 
