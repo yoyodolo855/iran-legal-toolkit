@@ -72,7 +72,7 @@
   /* ---------------- tabs ---------------- */
   var TABS = ['chat', 'calc', 'edit', 'get', 'calendar'];
   var tabs = TABS.map(function (k) { return $('#t-' + k); });
-  var thumb = $('.seg-thumb'), lastTab = null, calendarReady = false;
+  var thumb = $('.seg-thumb'), lastTab = null, calendarReady = false, shownTab = -1;
   var sunEditorInstance, starting;
   function asset(name) {
     return new Promise(function (resolve, reject) {
@@ -134,6 +134,9 @@
     }
   }
   function selectTab(i, focus, push) {
+    // A repeated selection (the same hash set again) does not reload a tab's content.
+    if (i === shownTab) { tabs[i].focus(); return; }
+    shownTab = i;
     tabs.forEach(function (t, j) {
       var on = i === j;
       t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
