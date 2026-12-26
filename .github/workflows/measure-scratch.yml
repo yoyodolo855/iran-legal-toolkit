@@ -1,0 +1,28 @@
+name: اندازه‌گیری (موقت)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: عکس و اندازه
+        run: |
+          npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory docs &
+          trap 'kill $!' EXIT
+          export CHROME_BIN="$(command -v google-chrome)"
+          NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/_measure.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-shots
+          path: /tmp/shot-*.png
+          if-no-files-found: error

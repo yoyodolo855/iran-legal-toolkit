@@ -220,7 +220,7 @@
       })) : null,
       el('form', { class: 'cal-note', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
         el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
-        el('input', { id: 'cal-note', type: 'text', maxlength: '140', value: noteDraft, autocomplete: 'off',
+        el('input', { id: 'cal-note', name: 'cal-note', type: 'text', maxlength: '140', value: noteDraft, autocomplete: 'off',
           placeholder: 'یادداشت این روز…', 'aria-label': 'یادداشت این روز',
           oninput: function () { noteDraft = this.value; },
           onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(k); } } }),

@@ -43,11 +43,15 @@ const ADD_OFF = page => page.addInitScript(() => {
     const convert = await page.locator('#p-calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۳۰/.test(convert)) throw new Error('conversion missing: ' + convert);
 
-    // A note typed into the day's field and added with the button survives a reload.
-    await page.click('#cal-note');
+    // A note typed into the day's field and added with the button survives a reload. The panel is drawn
+    // again after the jump, so the field is located and typed into in one go on the visible element.
+    const note = page.locator('#p-calendar input#cal-note:visible');
+    await note.waitFor({ timeout: 8000 });
+    await note.click();
     await page.keyboard.type('جلسهٔ دادگاه');
-    const typed = await page.evaluate(() => (document.getElementById('cal-note') || {}).value || '');
-    if (!typed) throw new Error('the note field did not take the text');
+    await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
+      .catch(() => { throw new Error('the note field did not take the text'); });
+    const typed = await page.evaluate(() => document.getElementById('cal-note').value);
     await page.click('#p-calendar .cal-note button[type="submit"]');
     await page.waitForFunction((want) => (localStorage.getItem('ilt:cal:events') || '').includes(want),
       JSON.stringify(typed).slice(1, -1), { timeout: 8000 }).catch(() => { throw new Error('note not stored'); });
