@@ -53,8 +53,9 @@ const ADD_OFF = page => page.addInitScript(() => {
     // A note made on the selected day survives a reload.
     await page.fill('#cal-note', 'جلسهٔ دادگاه');
     await page.press('#cal-note', 'Enter');
-    const saved = await page.evaluate(() => localStorage.getItem('ilt:cal:events'));
-    if (!saved || !saved.includes('جلسهٔ دادگاه')) throw new Error('note not stored');
+    // The form saves first and redraws the day afterwards; wait for the saved copy, not for a speed.
+    await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').includes('جلسهٔ دادگاه'), null, { timeout: 8000 })
+      .catch(() => { throw new Error('note not stored'); });
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
