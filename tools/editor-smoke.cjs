@@ -125,7 +125,8 @@ const assert = require('node:assert/strict');
     await page.selectOption('#chat-mode','general');
     await page.fill('#q','ابطال رای داوری چیست؟');
     await page.click('#send');
-    await page.locator('#log').getByText('۹۹۹۹').nth(1).waitFor({ timeout: 15000 });
+    // The stand-in answer already shows once; the second reply is the one next to the new question.
+    await page.locator('#log .msg.bot').last().getByText('۹۹۹۹').waitFor({ timeout: 15000 });
     assert.deepEqual(lab,['/health','/rank','/chat']);
     assert.equal(calls.length,5);
     assert.match(await page.locator('#log .trace').last().innerText(),/بازچینی معنایی/);
