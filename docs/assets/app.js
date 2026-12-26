@@ -67,9 +67,9 @@
   function pageView(tab) { track('page_view', { page_title: document.title + ' — ' + tab, page_location: location.href.split('#')[0] + '#' + tab, page_path: location.pathname + '#' + tab }); }
 
   /* ---------------- tabs ---------------- */
-  var TABS = ['chat', 'calc', 'edit', 'get'];
+  var TABS = ['chat', 'calc', 'edit', 'get', 'calendar'];
   var tabs = TABS.map(function (k) { return $('#t-' + k); });
-  var thumb = $('.seg-thumb'), lastTab = null;
+  var thumb = $('.seg-thumb'), lastTab = null, calendarReady = false;
   var sunEditorInstance, starting;
   function asset(name) {
     return new Promise(function (resolve, reject) {
@@ -142,6 +142,7 @@
     if (push !== false && location.hash !== '#' + TABS[i]) history.replaceState(null, '', '#' + TABS[i]);
     if (TABS[i] === 'chat' && !chatReady) initChat();
     if (TABS[i] === 'edit') initSunEditor();
+    if (TABS[i] === 'calendar' && !calendarReady) initCalendar();
     if (lastTab !== TABS[i]) { lastTab = TABS[i]; pageView(TABS[i]); }
   }
   tabs.forEach(function (t, i) {
@@ -155,6 +156,17 @@
     });
   });
   function fromHash() { var i = TABS.indexOf(location.hash.slice(1)); return i < 0 ? 0 : i; }
+
+  /* تقویم: pure date logic in calendar.js, the 3D view in calendar-tab.js, lunar holidays in data/calendar.json */
+  function initCalendar() {
+    calendarReady = true;
+    var box = $('#calendar');
+    if (!window.CalendarTab || !box) return;
+    window.CalendarTab.mount(box);
+    getJson('calendar.json').then(function (data) {
+      if (data && window.CalendarTab.setLunar(data)) window.CalendarTab.refresh();
+    }).catch(function () { /* the fixed solar holidays still work; lunar ones need the data file */ });
+  }
   window.addEventListener('hashchange', function () { selectTab(fromHash(), false, false); });
 
   /* ======================================================================

@@ -66,6 +66,13 @@ def route_map(laws):
     return {"version": 1, "laws": out}
 
 
+def calendar_data():
+    """Lunar holidays of the current Jalali years for the تقویم tab (docs/assets/calendar.js)."""
+    path = os.path.join(ROOT, "tools", "calendar_events.json")
+    raw = json.load(open(path, encoding="utf-8"))
+    return {"version": raw["version"], "years": {y: v["days"] for y, v in sorted(raw["years"].items())}}
+
+
 def dump(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -98,6 +105,7 @@ def main():
         rulings.append({"key": name, "title": title, "items": len(arts)})
 
     dump(os.path.join(OUT, "route.json"), route_map(routed))
+    dump(os.path.join(OUT, "calendar.json"), calendar_data())
     guides = {}
     for skill in sorted(os.listdir(SK)):
         if skill == "iran-law-texts":
