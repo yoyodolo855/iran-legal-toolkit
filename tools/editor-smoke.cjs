@@ -137,7 +137,7 @@ const assert = require('node:assert/strict');
     await page.fill('#q','ابطال رای داوری چیست؟');
     await page.click('#send');
     // The stand-in answer already shows once; the second reply is the one next to the new question.
-    await page.locator('#log .msg.bot').last().getByText('۹۹۹۹').waitFor({ timeout: 15000 });
+    await page.locator('#log .msg.bot').last().getByText('در این مورد مادهٔ ۹۹۹۹ را ببینید').waitFor({ timeout: 15000 });
     // With the Worker fallback (the first reply below the readable check), the semantic ranking is not
     // requested. Without it, ranking would be here as well; accept either order but require the chat.
     assert.equal(lab[0], '/health');
