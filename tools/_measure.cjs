@@ -40,6 +40,10 @@ const fs = require('node:fs');
           wings: document.querySelectorAll('#p-calendar .cal-wing').length,
           plates: document.querySelectorAll('#p-calendar .cal-plate').length,
           cell0: r(document.querySelector('#p-calendar .cal-cell:not(.empty)')),
+          grid: r(document.querySelector('#p-calendar .cal-grid')),
+          gridStyle: (() => { const g = document.querySelector('#p-calendar .cal-grid'); if (!g) return null; const cs = getComputedStyle(g); return { rows: cs.gridTemplateRows && cs.gridTemplateRows.slice(0, 80), autoRows: cs.gridAutoRows, height: cs.height, align: cs.alignContent }; })(),
+          cellsRect: [...document.querySelectorAll('#p-calendar .cal-grid .cal-cell')].slice(0, 8).map(c => { const b = c.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }),
+          plateKids: [...document.querySelectorAll('#p-calendar .cal-plate > *')].map(k => { const b = k.getBoundingClientRect(); return k.className + ':' + Math.round(b.height); }),
           errors: []
         };
       });
