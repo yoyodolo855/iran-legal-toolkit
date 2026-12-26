@@ -30,6 +30,12 @@
     return e;
   }
   function fa(n) { return J.toFa(n); }
+  // replaceChildren(null) would insert the text "null"; optional parts are filtered here.
+  function fill(node) {
+    var kids = Array.prototype.slice.call(arguments, 1).filter(function (c) { return c != null; });
+    node.replaceChildren.apply(node, kids);
+    return node;
+  }
   function keyOf(d) { return d.jy + '-' + d.jm + '-' + d.jd; }
   function store(key, value) {
     try {
@@ -204,7 +210,7 @@
     var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], occ = J.holidays(d), ev = state.events[k] || [];
     var left = J.remaining(d, J.today());
     var when = left === 0 ? 'امروز' : left > 0 ? fa(left) + ' روز آینده' : fa(-left) + ' روز گذشته';
-    detail.replaceChildren(
+    fill(detail, 
       el('div', { class: 'cal-detail-top' }, [
         el('span', { class: 'cal-big', text: fa(d.jd) }),
         el('span', { class: 'cal-detail-month', text: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) })
@@ -252,7 +258,7 @@
   }
   function addDeadline(d, n) {
     var end = J.addDays(d, n);
-    if (pushEvent(keyOf(end), 'مهلت ' + fa(n) + ' روزه از ' + J.formatDate(d))) { state.selected = end; go({ jy: end.jy, jm: end.jm }); }
+    if (pushEvent(keyOf(end), 'مهلت ' + fa(n) + ' روزه از ' + J.formatDate(d))) select(end);
   }
   function pushEvent(k, text) {
     (state.events[k] = state.events[k] || []).push(text.slice(0, 140));
@@ -418,7 +424,7 @@
       input.setAttribute('aria-invalid', d ? 'false' : 'true');
       if (!d) { out.replaceChildren(el('p', { class: 'cal-hint', text: 'تاریخ درست خوانده نشد یا چنین روزی در تقویم نیست.' })); return; }
       var g = J.gregorian(d), h = J.hijri(d), wd = J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd));
-      out.replaceChildren(
+      fill(out,
         el('dl', { class: 'cal-convert' }, [
           el('dt', { text: 'شمسی' }), el('dd', { text: J.formatDate(d) + ' · ' + J.WEEK[wd] }),
           el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) + ' · ' + J.WEEK[(wd - 2 + 7) % 7] }),
