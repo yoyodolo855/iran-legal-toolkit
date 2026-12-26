@@ -8,6 +8,12 @@ const { chromium } = require('playwright-core');
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    // No third-party page loads in a test: the analytics marker is set before any page script runs.
+    await page.addInitScript(() => {
+      const m = document.createElement('meta');
+      m.name = 'd8a-test'; m.content = 'off';
+      document.head.append(m);
+    });
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       return url.hostname === '127.0.0.1' || url.protocol === 'data:' ? route.continue() : route.abort();

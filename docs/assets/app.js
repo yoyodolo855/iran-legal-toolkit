@@ -55,6 +55,9 @@
      cookies (_d8a) for visit counting. Page views are sent per tab because
      the tracker does not detect SPA navigation. Chat events carry the model name only, never the question. */
   var D8A_ID = (($('meta[name="d8a-property"]') || {}).content || '').trim();
+  // Tests and offline copies switch analytics off with <meta name="d8a-test" content="off">; every request
+  // from this page to a third party must then be one the code under test makes on purpose.
+  if (D8A_ID && (($('meta[name="d8a-test"]') || {}).content || '').trim() === 'off') D8A_ID = '';
   function track(name, params) { if (D8A_ID && window.d8a) d8a('event', name, params || {}); }
   if (/^[A-Za-z0-9-]{8,64}$/.test(D8A_ID)) {
     window.d8aLayer = window.d8aLayer || [];
