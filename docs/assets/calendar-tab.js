@@ -169,12 +169,13 @@
       })));
   }
 
-  function fillDetail() {
+  function fillDetail(keepTyping) {
     if (!detail) return;
     var d = state.selected || J.today(), g = J.gregorian(d), h = J.hijri(d), k = keyOf(d);
     var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], hol = J.holidays(d), ev = state.events[k] || [];
     var left = J.remaining(d, J.today());
     var when = left === 0 ? 'امروز' : left > 0 ? fa(left) + ' روز آینده' : fa(-left) + ' روز گذشته';
+    var focusNote = !!keepTyping;
     detail.replaceChildren(
       el('div', { class: 'cal-detail-day' }, [
         el('span', { class: 'cal-detail-num', text: fa(d.jd) }),
@@ -209,6 +210,9 @@
       ]),
       el('p', { class: 'cal-hint', text: 'یادداشت‌ها فقط در این مرورگر ذخیره می‌شوند و با پاک‌کردن دادهٔ مرورگر از بین می‌روند.' })
     );
+    // A day chosen by the reader starts with the note field focused: typing goes straight into the day.
+    var note = detail.querySelector('#cal-note');
+    if (focusNote && note) { try { note.focus({ preventScroll: true }); } catch (_) { note.focus(); } }
   }
 
   function addEvent(k) {
@@ -276,7 +280,7 @@
     Array.prototype.forEach.call(stage.querySelectorAll('.cal-cell.selected'), function (c) { c.classList.remove('selected'); c.tabIndex = -1; });
     var cell = stage.querySelector('.cal-cell[data-day="' + date.jd + '"]');
     if (cell) { cell.classList.add('selected'); cell.tabIndex = 0; if (focus) cell.focus(); }
-    fillDetail();
+    fillDetail(focus);
   }
   function onGridKey(e) {
     var focus = doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.cal-cell[data-day]');
