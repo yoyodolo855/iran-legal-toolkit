@@ -56,20 +56,11 @@ const ADD_OFF = page => page.addInitScript(() => {
     // by its id and the text is typed into it; the note is added with the button a reader presses.
     // The note field is opened only inside the real panel: a hidden ancestor would refuse the typing.
     await page.locator('#calendar .cal-panel-check').count();
-    console.log('DEBUG visibility', JSON.stringify(await page.evaluate(() => {
-      const n = document.getElementById('cal-note');
-      const chain = [];
-      for (let e = n; e && chain.length < 8; e = e.parentElement) chain.push((e.tagName || '') + (e.id ? '#' + e.id : '') + (e.hidden ? '[hidden]' : '') + (e.style && e.style.display ? '[display:' + e.style.display + ']' : '') + (e.getAttribute('aria-hidden') ? '[aria-hidden]' : ''));
-      return { chain, focusedBefore: document.activeElement && document.activeElement.id };
-    })));
-    const note = page.locator('#cal-note');
-    const noteError = await page.evaluate(() => {
-      const i = document.getElementById('cal-note');
-      return i && typeof i.focus === 'function' ? '' : 'note field missing or unusable';
-    });
-    if (noteError) throw new Error(noteError);
-    await note.fill('جلسهٔ دادگاه');
-    const typed = await note.inputValue();
+    // Typed with the keyboard after clicking the field, the way a reader would: page.fill focuses and
+    // writes in a different order, and a redraw between the two can replace the field underneath.
+    await page.click('#cal-note');
+    await page.keyboard.type('جلسهٔ دادگاه');
+    const typed = await page.evaluate(() => (document.getElementById('cal-note') || {}).value || '');
     if (!typed) {
       const dump = await page.evaluate(() => {
         const n = document.getElementById('cal-note');
@@ -84,7 +75,7 @@ const ADD_OFF = page => page.addInitScript(() => {
         const dump = await page.evaluate(() => ({ note: (document.getElementById('cal-note') || {}).value, ids: [...document.querySelectorAll('#cal-note')].length, error: (document.getElementById('cal-note') || {}).outerHTML || '' }));
         throw new Error('note not stored; ' + JSON.stringify(dump));
       });
-    if (await note.inputValue() !== '') throw new Error('the field was not cleared after saving');
+    if ((await page.evaluate(() => (document.getElementById('cal-note') || {}).value || '')) !== '') throw new Error('the field was not cleared after saving');
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
