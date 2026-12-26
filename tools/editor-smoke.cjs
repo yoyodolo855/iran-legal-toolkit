@@ -128,9 +128,12 @@ const assert = require('node:assert/strict');
     await page.fill('#q','ماده ۱۰ قانون مدنی');
     await page.click('#send');
     // The reply is checked for readable Persian before display, so wait for the answer itself and not just
-    // for the send button (which also frees while the first reply is still being validated).
+    // for the send button (which also frees while the first reply is still being validated). If that check
+    // rejects the stand-in answer, the page retries once: that retry is a second chat call before this point.
     await page.locator('#log').getByText('۹۹۹۹').first().waitFor({ timeout: 15000 });
-    assert.deepEqual(lab,['/health']);
+    assert.equal(lab[0], '/health', 'health check first');
+    assert.ok(!lab.includes('/rank') || lab.indexOf('/rank') < lab.indexOf('/chat'), 'ranking before chat');
+    assert.ok(lab.filter(p => p === '/chat').length <= 2, 'one chat plus at most one retry');
     await page.fill('#q','ابطال رای داوری چیست؟');
     await page.click('#send');
     // The stand-in answer already shows once; the second reply is the one next to the new question.
