@@ -61,7 +61,12 @@ const ADD_OFF = page => page.addInitScript(() => {
     if (hrefNow !== beforeClick) throw new Error('the note form navigated away: ' + beforeClick + ' -> ' + hrefNow);
     await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').length > 4, null, { timeout: 8000 })
       .catch(async () => {
-        const dump = await page.evaluate(() => ({ note: (document.getElementById('cal-note') || {}).value, ids: [...document.querySelectorAll('#cal-note')].length, forms: document.querySelectorAll('.cal-note-form').length }));
+        const dump = await page.evaluate(() => {
+          let probe = '';
+          try { localStorage.setItem('probe', '1'); probe = localStorage.getItem('probe') || 'set-null'; localStorage.removeItem('probe'); }
+          catch (err) { probe = 'throw: ' + err.name; }
+          return { note: (document.getElementById('cal-note') || {}).value, view: localStorage.getItem('ilt:cal:view'), events: localStorage.getItem('ilt:cal:events'), probe, origin: location.origin };
+        });
         throw new Error('note not stored; ' + JSON.stringify(dump) + ' errors: ' + JSON.stringify(errors));
       });
     // What the reader wrote is read back from the page's own store, so the two copies of the Persian text
