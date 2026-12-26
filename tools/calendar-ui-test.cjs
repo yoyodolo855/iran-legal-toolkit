@@ -42,6 +42,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     // Jump to a known month and pick a day; the detail pane shows the three calendars.
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
     await page.press('#cal-jump', 'Enter');
+    console.log('DEBUG after jump: button=', await page.evaluate(() => document.getElementById('cal-jump').value), 'title=', await title());
     await page.locator('#calendar .cal-grid .cal-cell[data-day="1"]').click();
     const sub = await page.locator('#calendar .cal-detail-sub').textContent();
     if (!/آذر/.test(await title())) throw new Error('jump failed: ' + await title());
