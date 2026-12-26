@@ -143,7 +143,7 @@
     if (state.reduced || !PLATES.main) { finish(); return; }
     var old = PLATES.main;
     old.classList.add('leaving');
-    old.style.setProperty('--turn', (dir * 1) + '');
+    old.style.setProperty('--turn', String(dir));
     wheel.classList.add('rolling');
     var swapped = false;
     var swap = function () {
@@ -153,7 +153,7 @@
       var fresh = PLATES.main;
       if (fresh) {
         fresh.classList.add('arriving');
-        fresh.style.setProperty('--turn', (-dir) + '');
+        fresh.style.setProperty('--turn', String(-dir));
         requestAnimationFrame(function () { requestAnimationFrame(function () { fresh.classList.remove('arriving'); }); });
       }
       wheel.classList.remove('rolling');

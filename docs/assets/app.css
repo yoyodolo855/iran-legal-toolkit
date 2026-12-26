@@ -257,8 +257,8 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .cal-wheel{position:absolute;inset:0;transform-style:preserve-3d;
   transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg))}
 /* turning the wheel: the leaving plate falls back on its side, the new one rises from the other side */
-.cal-plate.leaving{transform:translateX(calc(var(--turn,1) * -64px)) rotateY(calc(var(--turn,1) * -22deg)) scale(.96);opacity:0;z-index:3}
-.cal-plate.arriving{transform:translateX(calc(var(--turn,1) * -64px)) rotateY(calc(var(--turn,1) * 22deg)) scale(.96);opacity:0;transition:none}
+.cal-plate.leaving{transform:translateX(calc(var(--turn,1) * 64px)) rotateY(calc(var(--turn,1) * 22deg)) scale(.96);opacity:0;z-index:3}
+.cal-plate.arriving{transform:translateX(calc(var(--turn,1) * 64px)) rotateY(calc(var(--turn,1) * 22deg)) scale(.96);opacity:0;transition:none}
 /* the two neighbour months: light cards that curl back on both sides; they hold no day buttons */
 .cal-wing{position:absolute;top:16px;bottom:16px;width:46px;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   padding:12px 4px;border-radius:14px;border:1px solid var(--line2);background:color-mix(in srgb,var(--surface) 82%,var(--bg));
@@ -300,8 +300,8 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 
 /* the day panel */
 .cal-detail{position:sticky;top:84px;padding:18px;border-radius:18px;background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
-.cal-detail-top{display:flex;align-items:baseline;gap:10px}
-.cal-big{font-size:44px;font-weight:800;line-height:1;color:var(--accent);font-feature-settings:"tnum"}
+.cal-detail-top{display:flex;align-items:center;gap:12px}
+.cal-big{display:grid;place-items:center;min-width:64px;height:64px;padding:0 10px;border-radius:18px;background:var(--accent-soft);color:var(--accent);font-size:34px;font-weight:800;line-height:1;font-feature-settings:"tnum"}
 .cal-detail-month{font-size:16px;font-weight:600}
 .cal-detail-when{margin:0;color:var(--ink2);font-size:13px}
 .cal-convert{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:13px}
@@ -372,12 +372,13 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .cal-week .short{display:inline;color:var(--ink2)}
   .cal-jump{width:100%}
   .cal-jump input{flex:1;width:auto}
-  .cal-stage{height:400px;perspective:1000px}
+  .cal-stage{height:372px;perspective:1000px}
+  .cal-grid{grid-auto-rows:minmax(0,44px);align-content:center}
   .cal-plate{padding:12px 8px 10px;border-radius:14px}
   .cal-grid{gap:4px}
   .cal-cell .n{font-size:13.5px;border-radius:9px}
-  .cal-plate{inset:0 40px}
-  .cal-wing{width:36px;top:12px;bottom:12px;font-size:12px}
+  .cal-plate{inset:0 34px}
+  .cal-wing{width:30px;top:12px;bottom:12px;font-size:11px;border-radius:10px}
   .cal-months{grid-template-columns:repeat(3,1fr)}
   .cal-weekdays{grid-template-columns:repeat(4,minmax(0,1fr))}
   .cal-detail{padding:16px}
