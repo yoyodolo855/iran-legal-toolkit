@@ -37,7 +37,14 @@
       if (value === undefined) { var v = localStorage.getItem('ilt:cal:' + key); return v ? JSON.parse(v) : null; }
       localStorage.setItem('ilt:cal:' + key, JSON.stringify(value));
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      // A full or blocked storage must not lose the reader's note silently: say it once, keep the text.
+      if (!store.warned) {
+        store.warned = true;
+        if (window.console) console.warn('ilt:cal storage unavailable:', e && e.name, e && e.message);
+      }
+      return false;
+    }
   }
 
   var state = { jy: 0, jm: 0, selected: null, events: {}, reduced: false };
@@ -206,7 +213,7 @@
   function addEvent(k) {
     var input = doc.getElementById('cal-note'), text = input && input.value.trim();
     if (!text) { if (input) input.focus(); return; }
-    pushEvent(k, text);
+    if (!pushEvent(k, text) && input) input.value = text;   // saving failed: the text stays for a retry
   }
   function addDeadline(d, n) {
     var end = J.addDays(d, n);
@@ -216,9 +223,10 @@
   }
   function pushEvent(k, text) {
     (state.events[k] = state.events[k] || []).push(text.slice(0, 140));
-    store('events', state.events);
+    var saved = store('events', state.events);
     refreshCell(k, 1);
     fillDetail();
+    return saved;
   }
   function removeEvent(k, i) {
     if (!state.events[k]) return;

@@ -13,6 +13,8 @@ const ADD_OFF = page => page.addInitScript(() => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    const warns = [];
+    page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') warns.push(m.text()); });
     // No third-party page loads in a test: the analytics marker is set before any page script runs.
     await ADD_OFF(page);
     await page.route('**/*', route => {
@@ -67,7 +69,7 @@ const ADD_OFF = page => page.addInitScript(() => {
           catch (err) { probe = 'throw: ' + err.name; }
           return { note: (document.getElementById('cal-note') || {}).value, view: localStorage.getItem('ilt:cal:view'), events: localStorage.getItem('ilt:cal:events'), probe, origin: location.origin };
         });
-        throw new Error('note not stored; ' + JSON.stringify(dump) + ' errors: ' + JSON.stringify(errors));
+        throw new Error('note not stored; ' + JSON.stringify(dump) + ' errors: ' + JSON.stringify(errors) + ' console: ' + JSON.stringify(warns));
       });
     // What the reader wrote is read back from the page's own store, so the two copies of the Persian text
     // are compared without depending on how this test file and the runner encode it.
