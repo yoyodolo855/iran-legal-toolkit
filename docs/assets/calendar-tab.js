@@ -56,9 +56,14 @@
   var PLATES = { prev: null, main: null, next: null };
 
   // ── one month plate ───────────────────────────────────────────────────────
+  // Full names on a wide screen, one or two letters on a phone where seven columns are ~40px wide.
+  var SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
   function weekRow() {
     var w = el('div', { class: 'cal-week', 'aria-hidden': 'true' });
-    J.WEEK.forEach(function (name, i) { w.append(el('span', { class: i === 6 ? 'cal-fri' : '', text: name })); });
+    J.WEEK.forEach(function (name, i) {
+      w.append(el('span', { class: i === 6 ? 'cal-fri' : '', title: name },
+        [el('b', { class: 'long', text: name }), el('b', { class: 'short', text: SHORT[i] })]));
+    });
     return w;
   }
 

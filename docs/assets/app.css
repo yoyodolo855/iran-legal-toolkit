@@ -276,7 +276,9 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .cal-month{font-size:17px;font-weight:700}
 .cal-year{color:var(--ink2);font-weight:600;font-size:14px}
 .cal-count{margin-inline-start:auto;font-size:12px;color:var(--ink3)}
-.cal-week{display:grid;grid-template-columns:repeat(7,1fr);font-size:12px;color:var(--ink3);text-align:center;padding-bottom:4px}
+.cal-week{display:grid;grid-template-columns:repeat(7,1fr);font-size:12px;color:var(--ink3);text-align:center;padding-bottom:4px;white-space:nowrap}
+.cal-week b{font-weight:400}
+.cal-week .short{display:none;font-weight:600}
 .cal-week .cal-fri{color:var(--bad);font-weight:600}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;gap:5px;flex:1;min-height:0}
 .cal-cell{position:relative;border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer;min-width:0;min-height:0;
