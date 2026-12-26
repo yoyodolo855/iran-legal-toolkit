@@ -43,7 +43,9 @@ def ratio_of(a, b):
 
 
 def body_of(text):
-    return text.split("\n## ", 1)[0].rstrip() + "\n"
+    head = text.split("\n## ", 1)[0].rstrip()
+    # One blank line between the source notes and the first article.
+    return re.sub(r"\n+", "\n\n", head) + "\n\n" if head else ""
 
 
 def split_records(text):
@@ -56,8 +58,8 @@ def split_records(text):
 
 
 def label_number(label):
-    s = str(label).translate(str.maketrans(LETTERS)).translate(str.maketrans(FA, "0123456789"))
-    m = re.match(r"ماد[هةٔ]?\s*([0-9]+)\s*(مکرر)?", s)
+    s = re.sub(r"[\s\u200c]+", " ", str(label).translate(str.maketrans(LETTERS)).translate(str.maketrans(FA, "0123456789")))
+    m = re.match(r"ماد[هةٔ]? ?([0-9]+) ?(مکرر)?", s)
     if not m:
         return None
     return int(m.group(1)) + (1000 if m.group(2) else 0)
@@ -82,6 +84,8 @@ def site_body(text, label):
     """Official paragraph without its own label; Persian letters and digits; تبصره on its own line."""
     first, _, rest = str(text).partition("\n")
     first = re.sub(r"^\s*" + re.escape(label) + r"\s*", "", first)
+    # The site sometimes prints the label and its column header again on the first line ("ماده ۷ اعضای...").
+    first = re.sub(r"^\s*(?:ماد[هةٔ]|ماده|اصل)\s*[0-9۰-۹]+\s*", "", first)
     first = re.sub(r"^\((?:اصلاحي|اصلاحی|الحاقي|الحاقی|جایگزین|منسوخه)\s*[0-9/ˏ،]+\s*\)\s*[-–—]?\s*", "", first)
     first = re.sub(r"^[-–—]\s*", "", first)
     rest = " ".join(line.strip() for line in rest.splitlines() if line.strip())
@@ -146,16 +150,23 @@ def apply(key, dry=False):
             heads_for[label_key(a["label"])] = [persian_heading(h) for h in last]
 
     priority = {label_key(x["label"]) for x in report["differ"]} | {label_key(x["label"]) for x in report["only_site"]}
-    replaced, repealed, added, seen = 0, [], [], set()
+    replaced, repealed, added, skipped, seen = 0, [], [], [], set()
     for art in site:
         k = label_key(art["label"])
         if k in seen or (k in index and k not in priority):
             continue
         seen.add(k)
         label = records[index[k]]["label"] if k in index else record_label(art["label"], art["text"])
-        body = tidy(site_body(art["text"], art["label"]))
+        original = art["text"]
+        body = tidy(site_body(original, art["label"]))
         if label.endswith("مکرر"):
             body = re.sub(r"^\s*ماد[هةٔ]?\s*[0-9۰-۹]+\s*مکرر\s*\(?[^)]*\)?\s*-?\s*", "", body)
+        # The site keeps site-page notes inside paragraphs ("جداول ... ذکر نشده است."); they never replace real text.
+        # Site pages sometimes replace a long article (lists of conditions, crimes, tables) by a note;
+        # that is a gap of the page, not the text of the act, so the repository text stays.
+        lost = len(re.findall(r"مورد|بند|ردیف", original)) - len(re.findall(r"مورد|بند|ردیف", body))
+        editorial = (bool(re.search(r"(?:جداول|متن|مفاد|مواد|جدول).{0,40}?ذکر نشده است|متن این مصوبه هنوز وارد سامانه نشده|درج نشده است\.?$", body))
+                     or "قانون شوراهای حل اختلاف" in body or lost > 2)
         red = "red" in art["cls"]
         if k in index:
             idx = index[k]
@@ -164,6 +175,9 @@ def apply(key, dry=False):
                 if not old.startswith("حذف شد"):
                     repealed.append(label)
                     records[idx]["body"] = f"حذف شد. (منسوخ: {body})"
+                continue
+            if editorial or len(body) < len(old) / 3:
+                skipped.append(label)          # the page has a gap here; the repository text stays
                 continue
             if fold(body) == fold(old) or (ratio_of(body, old) >= 0.97 and fingerprint(body) == fingerprint(old)):
                 continue
@@ -195,5 +209,6 @@ def apply(key, dry=False):
     out = body_of(head) + "\n".join(("## " + r["label"] + "\n\n" + r["body"] + "\n") for r in records)
     if not dry:
         open(path, "w", encoding="utf-8").write(out)
-    print(f"{key}: replaced {replaced} · repealed {len(repealed)} · added {len(added)} {added} · {os.path.relpath(path, ROOT)}")
-    return replaced, repealed, added
+    print(f"{key}: replaced {replaced} · repealed {len(repealed)} · added {len(added)} · skipped {len(skipped)} "
+          f"(page gap: {'، '.join(skipped) if skipped else '—'}) · {os.path.relpath(path, ROOT)}")
+    return replaced, repealed, added, skipped
