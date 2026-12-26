@@ -44,7 +44,9 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.fill('#cal-jump', '۱۴۰۵/۰۹/۰۱');
     await page.press('#cal-jump', 'Enter');
     await page.locator('#calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 8000 });
-    if (!/آذر/.test(await title())) throw new Error('jump failed: ' + await title());
+    // The selected day is the proof; the month label is re-rendered on its own, so wait for it as well.
+    await page.locator('#cal-month-title').getByText('آذر', { exact: false }).waitFor({ timeout: 8000 })
+      .catch(async () => { throw new Error('jump failed: ' + await title()); });
     const convert = await page.locator('#calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۰۱/.test(convert)) throw new Error('conversion missing: ' + convert);
 
