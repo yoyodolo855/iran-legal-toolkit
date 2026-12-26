@@ -115,6 +115,7 @@ const assert = require('node:assert/strict');
     await page.locator('summary').filter({hasText:'آزمایشگاه مدل'}).click();
     await page.click('#lab-check');
     await page.selectOption('#model','worker:cf');
+    console.log('DEBUG worker ok?', await page.locator('#model').inputValue(), '| mode:', await page.locator('#chat-mode').inputValue(), '| options:', await page.locator('#model option').allTextContents());
     // Back to the plugin mode after the direct-lookup check, or the page will not call the model at all.
     await page.selectOption('#chat-mode','general');
     await page.check('#semantic');
