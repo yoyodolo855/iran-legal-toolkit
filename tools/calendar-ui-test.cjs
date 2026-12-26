@@ -52,7 +52,9 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // A note made on the selected day survives a reload.
     await page.fill('#cal-note', 'جلسهٔ دادگاه');
-    await page.press('#cal-note', 'Enter');
+    // The «افزودن» button is what a reader presses; Enter in the field would also submit the form.
+    await page.click('.cal-note-form button[type="submit"]');
+    await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').length > 4, null, { timeout: 8000 });
     // What the reader wrote is read back from the page's own store, so the two copies of the Persian text
     // are compared without depending on how this test file and the runner encode it.
     const saved = await page.evaluate(() => ({
