@@ -48,7 +48,7 @@
   }
 
   var state = { jy: 0, jm: 0, selected: null, events: {}, reduced: false };
-  var stage, detail, yearBox, raf = 0, live = false;
+  var stage, detail, yearBox, raf = 0, live = false, noteDraft = '';
 
   // ── celebration: a short spark burst, only on reduced-motion: off ────────
   var sparkCanvas = null;
@@ -189,7 +189,8 @@
       hol.length ? el('div', { class: 'cal-chips' }, hol.map(function (x) { return el('span', { class: 'cal-chip' + (x.kind === 'official' ? '' : ' soft'), text: x.title }); })) : null,
       el('form', { class: 'cal-note-form', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
         el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
-        el('input', { id: 'cal-note', type: 'text', maxlength: '140', placeholder: 'یادداشت، جلسه، مهلت…', autocomplete: 'off' }),
+        el('input', { id: 'cal-note', type: 'text', maxlength: '140', value: noteDraft || '', placeholder: 'یادداشت، جلسه، مهلت…', autocomplete: 'off',
+          oninput: function () { noteDraft = this.value; }, onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(keyOf(state.selected || J.today())); } } }),
         el('button', { class: 'btn soft', type: 'submit', text: 'افزودن' })
       ]),
       ev.length ? el('ul', { class: 'cal-events' }, ev.map(function (text, i) {
