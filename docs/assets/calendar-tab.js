@@ -162,6 +162,13 @@
     setTimeout(swap, 230);   // a slow frame still finishes the turn
   }
 
+  function markHeader() {
+    var m = doc.getElementById('cal-month-title');
+    if (m) m.textContent = J.MONTHS[state.jm - 1] + ' ' + fa(state.jy);
+    var y = doc.getElementById('cal-year-label');
+    if (y) y.textContent = fa(state.jy);
+  }
+
   var pendingFocus = false;
   function select(date, focus) {
     state.selected = date;
