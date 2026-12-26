@@ -6,10 +6,10 @@ The site (سامانهٔ ملی قوانین و مقررات، معاونت حق
 class paragraphs, paragraphs amended by a later act are class "green", and repealed ones "red".
 
 This script is a source tool, not part of the browser build:
-  python3 tools/qavanin_fetch.py --ids                       # refresh the contract list from the site
-  python3 tools/qavanin_fetch.py --fetch KEY[,KEY...]        # download cached HTML into .qavanin-cache/
-  python3 tools/qavanin_fetch.py --compare KEY[,KEY...]      # parse cache, write reports/qavanin/<key>.json
-  python3 tools/qavanin_fetch.py --suggest KEY               # print candidate site ids for a law title
+  python3 tools/qavanin_fetch.py                                 # list the registered acts (source ids)
+  python3 tools/qavanin_fetch.py --suggest "روابط موجر و مستاجر"  # candidate ids for a title
+  python3 tools/qavanin_fetch.py --fetch civil,labor              # download into .qavanin-cache/
+  python3 tools/qavanin_fetch.py --compare civil,labor            # compare; report in reports/qavanin/<key>.json
 
 Downloaded pages are kept out of git (.qavanin-cache/). Node is required: the edge challenge on the
 site is a small JavaScript program, solved by tools/lib/qavanin_edge.mjs.

@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .DS_Store
 .qavanin-cache/
+tools/lib/.cookies.json
+reports/qavanin/

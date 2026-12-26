@@ -106,6 +106,17 @@
 
   function addDays(date, n) { return jdnToJalali(jalaliToJdn(date.jy, date.jm, date.jd) + n); }
 
+  function gregorianToJalali(gy, gm, gd) { return jdnToJalali(gregorianToJdn(gy, gm, gd)); }
+
+  /** A Gregorian-looking date typed into the Jalali field (e.g. 2026/3/21) -> Jalali, or null. */
+  function parseGregorian(text) {
+    var p = toEn(String(text == null ? '' : text)).split(/[^0-9]+/).filter(Boolean).map(Number);
+    if (p.length !== 3 || p[0] < 622 || p[0] > 2200 || p[1] < 1 || p[1] > 12 || p[2] < 1 || p[2] > 31) return null;
+    var probe = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    if (probe.getUTCFullYear() !== p[0] || probe.getUTCMonth() + 1 !== p[1] || probe.getUTCDate() !== p[2]) return null;
+    return gregorianToJalali(p[0], p[1], p[2]);
+  }
+
   function addMonths(date, n) {
     var total = date.jy * 12 + (date.jm - 1) + n, jy = div(total, 12), jm = mod(total, 12) + 1;
     return { jy: jy, jm: jm, jd: Math.min(date.jd, monthLength(jy, jm)) };
@@ -182,6 +193,7 @@
   var api = {
     MONTHS: MONTHS, WEEK: WEEK, HIJRI: HIJRI, SEASONS: SEASONS,
     jalaliToJdn: jalaliToJdn, jdnToJalali: jdnToJalali, gregorianToJdn: gregorianToJdn, jdnToGregorian: jdnToGregorian,
+    gregorianToJalali: gregorianToJalali, parseGregorian: parseGregorian,
     hijriToJdn: hijriToJdn, jdnToHijri: jdnToHijri, yearStart: yearStart,
     isLeapJalali: isLeapJalali, monthLength: monthLength, dayOfYear: dayOfYear, weekday: weekday,
     today: today, toFa: toFa, toEn: toEn, format: format, formatDate: formatDate, parse: parse,

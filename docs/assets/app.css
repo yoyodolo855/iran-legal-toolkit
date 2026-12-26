@@ -343,3 +343,18 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .cal-face.prev{transform:none}
   .cal-face.next{transform:none}
 }
+
+/* date converter card */
+.cal-conv{max-width:760px;margin:24px auto 0;padding:22px;display:flex;flex-direction:column;gap:12px}
+.cal-conv h2{font-size:18px;margin:0}
+.cal-conv-form{display:flex;gap:8px}
+.cal-conv-form select{width:auto;min-width:7.5em}
+.cal-conv-form input{flex:1;text-align:center;font-feature-settings:"tnum";font-size:16px}
+.cal-conv-form input.bad{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 20%,transparent)}
+.cal-conv-out{display:flex;flex-direction:column;gap:10px}
+.cal-conv-out .cal-tools .btn{min-height:34px;font-size:12.5px;padding-inline:10px}
+.cal-conv-out>.btn{align-self:flex-start;min-height:38px}
+.cal-deadline{border-top:1px solid var(--line2);padding-top:10px}
+.cal-deadline summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent)}
+.cal-deadline .cal-tools{margin:8px 0}
+.cal-deadline input{width:5.5em;min-height:38px;text-align:center}

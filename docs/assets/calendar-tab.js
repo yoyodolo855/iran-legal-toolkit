@@ -191,11 +191,15 @@
           el('button', { type: 'button', class: 'cal-del', 'aria-label': 'حذف: ' + text, text: '×', onclick: function () { removeEvent(k, i); } })
         ]);
       })) : null,
-      el('div', { class: 'cal-tools' }, [
-        el('button', { type: 'button', class: 'btn ghost', text: '۱۰ روز بعد', onclick: function () { addDeadline(d, 10); } }),
-        el('button', { type: 'button', class: 'btn ghost', text: '۲۰ روز بعد', onclick: function () { addDeadline(d, 20); } })
+      el('details', { class: 'cal-deadline' }, [
+        el('summary', { text: 'شمارش مهلت از این روز' }),
+        el('div', { class: 'cal-tools' }, [
+          el('input', { id: 'cal-days', type: 'number', min: '1', max: '365', value: '10', inputmode: 'numeric', 'aria-label': 'تعداد روز' }),
+          el('button', { type: 'button', class: 'btn soft', text: 'افزودن مهلت', onclick: function () { var n = J.toEn((doc.getElementById('cal-days') || {}).value || '0'); if (+n > 0) addDeadline(d, Math.min(365, +n)); } })
+        ]),
+        el('p', { class: 'cal-hint', text: 'این ابزار فقط روزهای تقویمی را می‌شمارد؛ مبدأ (روز ابلاغ، صدور یا تقدیم) و استثناهای قانونی را جدول مهلت‌ها تعیین می‌کند.' })
       ]),
-      el('p', { class: 'cal-hint', text: 'یادداشت‌ها فقط در این مرورگر ذخیره می‌شوند. مهلت‌های قانونی روز شمارش را کاهش یا افزایش می‌دهند؛ جدول مهلت‌ها و استثناها را بررسی کنید.' })
+      el('p', { class: 'cal-hint', text: 'یادداشت‌ها فقط در این مرورگر ذخیره می‌شوند و با پاک‌کردن دادهٔ مرورگر از بین می‌روند.' })
     );
   }
 
@@ -336,6 +340,79 @@
     }, { passive: false });
   }
 
+  // ── date converter: one date in, the other two calendars and the working-day span out ──
+  function converterCard() {
+    var out = el('div', { class: 'cal-conv-out', 'aria-live': 'polite' });
+    var input = el('input', { id: 'cal-conv-in', type: 'text', inputmode: 'numeric', maxlength: '12', placeholder: '۱۴۰۵/۰۹/۳۰',
+      autocomplete: 'off', 'aria-describedby': 'cal-conv-help' });
+    var kind = el('select', { id: 'cal-conv-kind', 'aria-label': 'مبدأ تاریخ' }, [
+      el('option', { value: 'jalali', text: 'شمسی' }), el('option', { value: 'latin', text: 'میلادی' }), el('option', { value: 'hijri', text: 'قمری' })
+    ]);
+    function run() {
+      var raw = (input.value || '').trim(), d = null, from = kind.value;
+      if (!raw) { out.replaceChildren(el('p', { class: 'cal-hint', text: 'تاریخ را به شکل سال/ماه/روز بنویسید؛ ارقام فارسی و لاتین هر دو پذیرفته است.' })); return; }
+      if (from === 'jalali') d = J.parse(raw);
+      else if (from === 'latin') d = fromGregorian(raw);
+      else d = fromHijri(raw);
+      input.classList.toggle('bad', !d);
+      input.setAttribute('aria-invalid', d ? 'false' : 'true');
+      if (!d) {
+        var converted = from === 'jalali' ? J.parseGregorian(raw) : null;
+        out.replaceChildren(el('p', { class: 'cal-hint', text: converted ?
+          'این شکل تاریخ شمسی نیست؛ گویا تاریخ میلادی است: ' + J.formatDate(converted) + ' (برای محاسبه، مبدأ را «میلادی» کنید).' :
+          'تاریخ درست خوانده نشد یا چنین روزی در تقویم نیست.' }));
+        return;
+      }
+      var g = J.gregorian(d), h = J.hijri(d), wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))];
+      out.replaceChildren(
+        el('dl', { class: 'cal-convert' }, [
+          el('dt', { text: 'شمسی' }), el('dd', { text: J.formatDate(d) + ' · ' + wd }),
+          el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) + (' · ' + J.WEEK[(J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd)) - 2 + 7) % 7]) }),
+          el('dt', { text: 'قمری' }), el('dd', { text: J.toFa(h.hy) + '/' + J.toFa(h.hm) + '/' + J.toFa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
+        ]),
+        el('div', { class: 'cal-tools' }, J.WEEK.map(function (name, i) {
+          var target = { jy: d.jy, jm: d.jm, jd: Math.min(d.jd, J.monthLength(d.jy, d.jm)) };
+          return el('button', { type: 'button', class: 'btn ghost', text: 'همین ' + name,
+            'aria-label': 'روز ' + name + ' بعد: ' + J.formatDate(addWeekday(target, i)),
+            onclick: function () { show(addWeekday(target, i)); } });
+        })),
+        el('button', { type: 'button', class: 'btn soft', text: 'دیدن این روز در تقویم', onclick: function () { go({ jy: d.jy, jm: d.jm }); select(d, true); } })
+      );
+    }
+    function numbers(raw) {
+      var parts = J.toEn(raw).split(/[^0-9]+/).filter(Boolean).map(Number);
+      return parts.length === 3 ? parts : null;
+    }
+    function fromGregorian(raw) {
+      var p = numbers(raw);
+      if (!p || p[0] < 622 || p[0] > 2200) return null;
+      var g = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+      if (g.getUTCFullYear() !== p[0] || g.getUTCMonth() + 1 !== p[1] || g.getUTCDate() !== p[2]) return null;
+      return J.gregorianToJalali(p[0], p[1], p[2]);
+    }
+    function fromHijri(raw) {
+      var p = numbers(raw);
+      if (!p || p[0] < 1300 || p[0] > 1600 || p[1] < 1 || p[1] > 12 || p[2] < 1 || p[2] > 30) return null;
+      return J.jdnToJalali(J.hijriToJdn(p[0], p[1], p[2]));
+    }
+    function addWeekday(date, wd) {
+      var now = J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd));
+      var delta = (wd - now + 7) % 7;
+      return J.addDays(date, delta);
+    }
+    function show(date) { input.value = J.formatDate(date); kind.value = 'jalali'; run(); }
+    input.addEventListener('input', run);
+    kind.addEventListener('change', run);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(); } });
+    run();
+    return el('section', { class: 'card cal-conv', 'aria-labelledby': 'cal-conv-h' }, [
+      el('h2', { id: 'cal-conv-h', text: 'تبدیل تاریخ' }),
+      el('div', { class: 'cal-conv-form' }, [kind, input]),
+      out,
+      el('p', { id: 'cal-conv-help', class: 'cal-hint', text: 'روزهای هفته از شمسی محاسبه می‌شوند؛ دکمهٔ هر روز همان روز هفته را در تاریخ مبدأ نشان می‌دهد. تاریخ قمری جدولی و تقریبی است.' })
+    ]);
+  }
+
   // ── mount ─────────────────────────────────────────────────────────────────
   function mount(root) {
     root.classList.add('cal-tab');
@@ -367,10 +444,12 @@
     stage = el('div', { class: 'cal-stage', role: 'group', 'aria-label': 'تقویم ماه؛ با کلیدهای جهت بین روزها حرکت کنید' });
     detail = el('aside', { class: 'card cal-detail' });
     yearBox = el('div', { class: 'cal-year-wrap' });
+    var converter = converterCard();
 
     root.replaceChildren(
       head,
       el('div', { class: 'cal-layout' }, [stage, detail]),
+      converter,
       yearBox,
       el('p', { class: 'fine', text: 'تبدیل تاریخ‌ها حسابی و بر پایهٔ سال کبیسهٔ رسمی ایران انجام می‌شود. تاریخ قمری تقریبی است و با رؤیت هلال یک روز اختلاف دارد. تعطیلات قمری برای سال‌هایی نشان داده می‌شوند که تقویم رسمی‌شان منتشر شده باشد (اکنون ۱۴۰۵).' })
     );
@@ -382,7 +461,7 @@
     doc.getElementById('cal-year-next').addEventListener('click', function () { go({ jy: state.jy + 1, jm: state.jm }); });
 
     function jumpTo() {
-      var input = doc.getElementById('cal-jump'), raw = J.toEn(input.value).replace(/[^\d/]/g, '');
+      var input = doc.getElementById('cal-jump'), raw = J.toEn(input.value || '').replace(/[^\d/]/g, '');
       var m = /^(\d{4})\/?(\d{1,2})?$/.exec(raw);
       input.classList.toggle('bad', !m);
       if (!m) { input.setAttribute('aria-invalid', 'true'); return; }
