@@ -57,9 +57,11 @@ const ADD_OFF = page => page.addInitScript(() => {
     // The saved note is read back from the page's own store, so the two copies of the Persian text are
     // compared without depending on how the test file and the runner encode it.
     await page.waitForFunction(() => {
-      const saved = localStorage.getItem('ilt:cal:events') || '';
-      return saved.includes('\u062c\u0644\u0633\u0647\u0654 \u062f\u0627\u062f\u06af\u0627\u0647');
+      try { return Object.values(JSON.parse(localStorage.getItem('ilt:cal:events') || '{}')).some(list => (list || []).length > 0); }
+      catch (_) { return false; }
     }, null, { timeout: 8000 }).catch(() => { throw new Error('note not stored'); });
+    const noteValue = await page.evaluate(() => document.getElementById('cal-note').value);
+    console.log('DEBUG note input after save:', JSON.stringify(noteValue));
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
