@@ -3,6 +3,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), zlib = require('node:zlib');
 const { chromium } = require('playwright-core');
+// No third-party page loads in a test: the analytics marker is set before any page script runs.
+const ADD_OFF = page => page.addInitScript(() => {
+  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
+});
 
 function crc32(b) { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; }
 function deflateZip(files) {
@@ -36,6 +41,7 @@ function storedFiles(zip) {
     page.on('pageerror', e => errors.push(e.message));
     page.on('dialog', d => d.accept());
     await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+    await ADD_OFF(page);
     await page.goto('http://127.0.0.1:8080/'); await page.click('#t-edit');
     await page.locator('.legal-paper').waitFor({ timeout: 12000 });
     const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';

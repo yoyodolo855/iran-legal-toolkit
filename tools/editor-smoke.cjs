@@ -1,5 +1,10 @@
 // Run against docs served locally; Playwright is a CI-only dependency.
 const { chromium } = require('playwright-core');
+// Drop the analytics marker into the head as soon as the parser has one, before any page script runs.
+const ADD_OFF = page => page.addInitScript(() => {
+  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
+});
 const assert = require('node:assert/strict');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args:['--disable-gpu'] });
@@ -8,11 +13,7 @@ const assert = require('node:assert/strict');
     const errors = [], requests = [];
     page.on('pageerror', err => { errors.push(err.message); console.error(err); });
     // No third-party page loads in a test: the analytics marker is set before any page script runs.
-    await page.addInitScript(() => {
-      const m = document.createElement('meta');
-      m.name = 'd8a-test'; m.content = 'off';
-      document.head.append(m);
-    });
+    await ADD_OFF();
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       requests.push(url.pathname);

@@ -1,6 +1,11 @@
 // node tools/calendar-ui-test.cjs — drive the تقویم tab in a headless Chromium (CI).
 // Uses the same local server + CHROME_BIN as the other browser tests.
 const { chromium } = require('playwright-core');
+// Drop the analytics marker into the head as soon as the parser has one, before any page script runs.
+const ADD_OFF = page => page.addInitScript(() => {
+  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
+});
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium', args: ['--disable-gpu'] });
@@ -9,11 +14,7 @@ const { chromium } = require('playwright-core');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     // No third-party page loads in a test: the analytics marker is set before any page script runs.
-    await page.addInitScript(() => {
-      const m = document.createElement('meta');
-      m.name = 'd8a-test'; m.content = 'off';
-      document.head.append(m);
-    });
+    await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       return url.hostname === '127.0.0.1' || url.protocol === 'data:' ? route.continue() : route.abort();
