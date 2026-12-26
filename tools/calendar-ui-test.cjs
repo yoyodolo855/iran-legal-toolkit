@@ -55,7 +55,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.press('#cal-note', 'Enter');
     // The form saves first and redraws the day afterwards; wait for the saved copy, not for a speed.
     await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').includes('جلسهٔ دادگاه'), null, { timeout: 8000 })
-      .catch(() => { throw new Error('note not stored'); });
+      .catch(async () => { console.log('DEBUG', await page.evaluate(() => ({ note: (document.getElementById('cal-note') || {}).value, ls: localStorage.getItem('ilt:cal:events'), ev: document.querySelector('#calendar .cal-events') && document.querySelector('#calendar .cal-events').innerText, log: (window.__errs || []).join('|') }))); throw new Error('note not stored'); });
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
