@@ -53,15 +53,13 @@ const ADD_OFF = page => page.addInitScript(() => {
     // A note made on the selected day survives a reload.
     await page.fill('#cal-note', 'جلسهٔ دادگاه');
     await page.press('#cal-note', 'Enter');
-    // The form saves first and redraws the day afterwards; wait for the saved copy, not for a speed.
-    // The saved note is read back from the page's own store, so the two copies of the Persian text are
-    // compared without depending on how the test file and the runner encode it.
-    await page.waitForFunction(() => {
-      try { return Object.values(JSON.parse(localStorage.getItem('ilt:cal:events') || '{}')).some(list => (list || []).length > 0); }
-      catch (_) { return false; }
-    }, null, { timeout: 8000 }).catch(() => { throw new Error('note not stored'); });
-    const noteValue = await page.evaluate(() => document.getElementById('cal-note').value);
-    console.log('DEBUG note input after save:', JSON.stringify(noteValue));
+    // What the reader wrote is read back from the page's own store, so the two copies of the Persian text
+    // are compared without depending on how this test file and the runner encode it.
+    const saved = await page.evaluate(() => ({
+      text: localStorage.getItem('ilt:cal:events') || '',
+      note: document.getElementById('cal-note').value || ''
+    }));
+    if (!saved.note || !saved.text.includes(JSON.stringify(saved.note).slice(1, -1))) throw new Error('note not stored: ' + JSON.stringify(saved));
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
