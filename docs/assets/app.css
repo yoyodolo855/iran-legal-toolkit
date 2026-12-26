@@ -168,7 +168,7 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .file-card{display:flex;flex-direction:column;gap:2px;padding:16px 18px;color:var(--ink);transition:transform .2s var(--ease),box-shadow .2s}
 .file-card:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 2px 4px rgba(0,0,0,.05),0 14px 34px rgba(0,0,0,.09)}
 .file-card span{font-size:13px;color:var(--ink2)}
-.empty{grid-column:1/-1;text-align:center;color:var(--ink2);padding:30px}
+.providers .empty{grid-column:1/-1;text-align:center;color:var(--ink2);padding:30px}
 
 /* ---------- footer, toast ---------- */
 .foot-site{border-top:1px solid var(--line);padding:22px 20px calc(22px + env(safe-area-inset-bottom));text-align:center;font-size:13px;color:var(--ink3)}
