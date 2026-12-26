@@ -438,7 +438,7 @@
       ]),
       el('form', { class: 'cal-jump', onsubmit: function (e) { e.preventDefault(); jumpTo(); } }, [
         el('label', { class: 'sr', for: 'cal-jump', text: 'رفتن به سال و ماه شمسی' }),
-        el('input', { id: 'cal-jump', type: 'text', inputmode: 'numeric', maxlength: '9', placeholder: '۱۴۰۵/۰۹', autocomplete: 'off' }),
+        el('input', { id: 'cal-jump', type: 'text', inputmode: 'numeric', maxlength: '10', placeholder: '۱۴۰۵/۰۹/۳۰', autocomplete: 'off' }),
         el('button', { type: 'submit', class: 'btn ghost', text: 'برو' })
       ])
     ]);
@@ -463,11 +463,15 @@
 
     function jumpTo() {
       var input = doc.getElementById('cal-jump'), raw = J.toEn(input.value || '').replace(/[^\d/]/g, '');
-      var m = /^(\d{4})\/?(\d{1,2})?$/.exec(raw);
+      // "1405/07/15" jumps to its month and selects the day; "1405/07" to the month; "1405" to the same month.
+      var m = /^(\d{4})(?:\/?(\d{1,2})(?:\/?(\d{1,2}))?)?$/.exec(raw);
+      if (m && m[2] && m[3] && J.parse(m[1] + '/' + m[2] + '/' + m[3])) m = [m[0], m[1], m[2], m[3]];
       input.classList.toggle('bad', !m);
       if (!m) { input.setAttribute('aria-invalid', 'true'); return; }
       input.removeAttribute('aria-invalid');
-      go({ jy: +m[1], jm: m[2] ? Math.min(12, Math.max(1, +m[2])) : state.jm });
+      var jm = m[2] ? Math.min(12, Math.max(1, +m[2])) : state.jm;
+      go({ jy: +m[1], jm: jm });
+      if (m[3]) select({ jy: +m[1], jm: jm, jd: Math.min(+m[3], J.monthLength(+m[1], jm)) });
     }
 
     renderStage();

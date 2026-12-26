@@ -841,7 +841,7 @@
      ====================================================================== */
   var doc = $('#doc'), eStatus = $('#e-status'), saveTimer, fileName = store.get('docName', 'سند');
   function stats() {
-    var t = doc.innerText.trim(), w = t ? t.split(/\s+/).length : 0;
+    var t = (doc.innerText || '').trim(), w = t ? t.split(/\s+/).length : 0;
     return FAd.toFaDigits(w) + ' واژه · ' + FAd.toFaDigits(t.replace(/\s/g, '').length) + ' نویسه';
   }
   function setStatus(msg) { eStatus.textContent = (msg ? msg + ' · ' : '') + stats(); }

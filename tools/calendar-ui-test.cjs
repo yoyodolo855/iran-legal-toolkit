@@ -28,6 +28,10 @@ const { chromium } = require('playwright-core');
     await page.click('#cal-prev');
     if (await title() !== before) throw new Error('month did not roll back');
 
+    // Type a full date: it jumps to its month and selects the day; the detail pane shows the three calendars.
+    await page.fill('#cal-jump', '۱۴۰۵/۰۹/۳۰');
+    await page.press('#cal-jump', 'Enter');
+    if (!(await page.locator('#calendar .cal-cell[data-day="30"].selected').count())) throw new Error('typed date not selected');
     // Jump to a known month and pick a day; the detail pane shows the three calendars.
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
     await page.press('#cal-jump', 'Enter');
