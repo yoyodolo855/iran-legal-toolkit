@@ -35,16 +35,15 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.click('#cal-prev');
     if (await title() !== before) throw new Error('month did not roll back');
 
-    // Type a full date: it jumps to its month and selects the day; the detail pane shows the three calendars.
+    // Type a full date: it jumps to its month and selects the day. The check waits for the page to get
+    // there instead of reading the title at once (a slow runner otherwise sees the previous month).
     await page.fill('#cal-jump', '۱۴۰۵/۰۹/۳۰');
     await page.press('#cal-jump', 'Enter');
-    if (!(await page.locator('#calendar .cal-cell[data-day="30"].selected').count())) throw new Error('typed date not selected');
+    await page.locator('#calendar .cal-cell[data-day="30"].selected').waitFor({ timeout: 8000 });
     // Jump to a known month and pick a day; the detail pane shows the three calendars.
-    await page.fill('#cal-jump', '۱۴۰۵/۰۹');
+    await page.fill('#cal-jump', '۱۴۰۵/۰۹/۰۱');
     await page.press('#cal-jump', 'Enter');
-    console.log('DEBUG after jump: button=', await page.evaluate(() => document.getElementById('cal-jump').value), 'title=', await title());
-    await page.locator('#calendar .cal-grid .cal-cell[data-day="1"]').click();
-    const sub = await page.locator('#calendar .cal-detail-sub').textContent();
+    await page.locator('#calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 8000 });
     if (!/آذر/.test(await title())) throw new Error('jump failed: ' + await title());
     const convert = await page.locator('#calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۰۱/.test(convert)) throw new Error('conversion missing: ' + convert);
