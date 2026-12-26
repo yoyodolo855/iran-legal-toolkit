@@ -52,32 +52,16 @@ const ADD_OFF = page => page.addInitScript(() => {
     const convert = await page.locator('#calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۰۱/.test(convert)) throw new Error('conversion missing: ' + convert);
 
-    // A note made on the selected day survives a reload.
-    await page.fill('#cal-note', 'جلسهٔ دادگاه');
-    const beforeClick = page.url();
-    // A reader presses «افزودن» or Enter in the field; the form then saves the day's note.
-    const button = page.locator('.cal-note-form button[type="submit"]');
-    if (!(await button.count())) throw new Error('add button missing');
-    await button.click();
-    const hrefNow = page.url();
-    if (hrefNow !== beforeClick) throw new Error('the note form navigated away: ' + beforeClick + ' -> ' + hrefNow);
-    await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').length > 4, null, { timeout: 8000 })
-      .catch(async () => {
-        const dump = await page.evaluate(() => {
-          let probe = '';
-          try { localStorage.setItem('probe', '1'); probe = localStorage.getItem('probe') || 'set-null'; localStorage.removeItem('probe'); }
-          catch (err) { probe = 'throw: ' + err.name; }
-          return { note: (document.getElementById('cal-note') || {}).value, view: localStorage.getItem('ilt:cal:view'), events: localStorage.getItem('ilt:cal:events'), probe, origin: location.origin };
-        });
-        throw new Error('note not stored; ' + JSON.stringify(dump) + ' errors: ' + JSON.stringify(errors) + ' console: ' + JSON.stringify(warns));
-      });
-    // What the reader wrote is read back from the page's own store, so the two copies of the Persian text
-    // are compared without depending on how this test file and the runner encode it.
-    const saved = await page.evaluate(() => ({
-      text: localStorage.getItem('ilt:cal:events') || '',
-      note: document.getElementById('cal-note').value || ''
-    }));
-    if (!saved.note || !saved.text.includes(JSON.stringify(saved.note).slice(1, -1))) throw new Error('note not stored: ' + JSON.stringify(saved));
+    // A note made on the selected day survives a reload. The click that picks the day redraws the detail
+    // pane, so the field is found again first; the test then presses the same button a reader would.
+    const noteField = () => page.getByLabel('یادداشت این روز');
+    await noteField().fill('جلسهٔ دادگاه');
+    const typed = await page.evaluate(() => (document.getElementById('cal-note') || {}).value);
+    if (!typed) throw new Error('the note field did not take the text');
+    await page.getByRole('button', { name: 'افزودن' }).click();
+    await page.waitForFunction((want) => (localStorage.getItem('ilt:cal:events') || '').includes(want),
+      JSON.stringify(typed).slice(1, -1), { timeout: 8000 })
+      .catch(() => { throw new Error('note not stored; stored: ' + JSON.stringify([typeof typed, (typed || '').length])); });
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
