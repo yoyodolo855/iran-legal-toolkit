@@ -48,6 +48,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     // again after the jump, so the field is located and typed into in one go on the visible element.
     const note = page.locator('#p-calendar input#cal-note:visible');
     await note.waitFor({ timeout: 8000 });
+    await page.evaluate(() => { window.__noteNode = document.getElementById('cal-note'); });
     await note.click();
     console.log('DEBUG focus', JSON.stringify(await page.evaluate(() => {
       const a = document.activeElement, n = document.getElementById('cal-note');
@@ -55,7 +56,8 @@ const ADD_OFF = page => page.addInitScript(() => {
       const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
       return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length,
         top: top && (top.id || top.className || top.tagName), rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)],
-        hasFocus: document.hasFocus(), tabIndex: n.tabIndex, disabled: n.disabled };
+        hasFocus: document.hasFocus(), tabIndex: n.tabIndex, disabled: n.disabled,
+        inStage: document.querySelector('.cal-stage').contains(n), sameNode: window.__noteNode === n, path: (() => { const out = []; let e = n; while (e && out.length < 6) { out.push(e.tagName + '.' + (e.className || '').toString().split(' ')[0]); e = e.parentElement; } return out.join(' < '); })() };
     })));
     await page.keyboard.type('جلسهٔ دادگاه');
     await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
