@@ -257,12 +257,14 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .cal-wheel.rolling{transform:translateX(calc(var(--drag,0px) + var(--roll,0px))) rotateX(var(--tilt-x,0deg)) rotateY(calc(var(--tilt-y,0deg) + 8deg))}
 
 /* the two neighbour months: light cards that curl back on both sides; they hold no day buttons */
-.cal-wing{position:absolute;top:10px;bottom:10px;width:44%;z-index:1;display:flex;flex-direction:column;align-items:center;padding:18px 14px;
+.cal-wing{position:absolute;top:14px;bottom:14px;width:42%;z-index:1;display:flex;flex-direction:column;align-items:center;padding:18px 14px;
   border-radius:18px;border:1px solid var(--line2);background:color-mix(in srgb,var(--surface) 70%,var(--bg));color:var(--ink2);
   transition:transform .36s cubic-bezier(.22,.61,.36,1),filter .3s;cursor:pointer}
 /* transform-origin at the inner edge and a rotation away from the reader, so a wing never covers the plate */
-.cal-wing.prev{inset-inline-start:0;transform-origin:100% 50%;transform:translateZ(-230px) rotateY(-26deg) translateX(-46%)}
-.cal-wing.next{inset-inline-end:0;transform-origin:0% 50%;transform:translateZ(-230px) rotateY(26deg) translateX(46%)}
+.cal-wing.prev{inset-inline-start:0;transform-origin:100% 50%;transform:translateZ(-170px) rotateY(-28deg) translateX(-12%)}
+.cal-wing.next{inset-inline-end:0;transform-origin:0% 50%;transform:translateZ(-170px) rotateY(28deg) translateX(12%)}
+.cal-wing{padding-inline:10px;justify-content:center;text-align:center}
+.cal-wing .cal-dots{opacity:.3}
 .cal-wing:hover{filter:brightness(.98)}
 .cal-wing-name{font-size:15px;font-weight:700;color:var(--ink)}
 .cal-wing-year{font-size:12px;margin-top:2px}
@@ -272,7 +274,7 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .cal-dots i.off-day{background:var(--bad)}
 
 /* the drawn month, a solid card in front of the two wings */
-.cal-plate{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;padding:16px 16px 14px;border-radius:18px;
+.cal-plate{position:absolute;inset:0 9%;z-index:2;display:flex;flex-direction:column;padding:16px 16px 14px;border-radius:18px;
   background:var(--surface);border:1px solid var(--line2);
   box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(15,23,42,.06),0 20px 44px -30px rgba(15,23,42,.35)}
 .cal-plate-head{display:flex;align-items:baseline;gap:8px;padding:0 4px 10px}
@@ -330,9 +332,9 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .cal-month-card.active{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent)}
 .cal-month-name{font-size:13.5px;font-weight:600}
 .cal-mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.cal-mini i{aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--ink3) 22%,transparent)}
+.cal-mini i{aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--ink3) 16%,transparent)}
 .cal-mini i.off{background:transparent}
-.cal-mini i.off-day{background:color-mix(in srgb,var(--bad) 55%,transparent)}
+.cal-mini i.off-day{background:color-mix(in srgb,var(--bad) 42%,transparent)}
 .cal-mini i.today{background:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
 
 /* date converter */
@@ -391,3 +393,16 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .faq details{background:var(--surface);border-radius:var(--r-md);padding:10px 16px;margin:8px 0;box-shadow:var(--shadow)}
 .faq summary{cursor:pointer;font-weight:600}
 .faq p{margin:8px 0 2px;color:var(--ink2);line-height:1.95}
+
+/* the calendar tab's own heading: the tab is a tool, not a landing page */
+#p-calendar .intro{margin:26px auto 20px}
+#p-calendar .intro .intro-h1{font-size:clamp(22px,3vw,28px)}
+#p-calendar .intro p{font-size:15px;max-width:640px}
+/* converter: form on one side, the answer on the other, on wide screens */
+@media (min-width:901px){
+  .cal-conv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-areas:"h h" "form out" "hint hint";column-gap:18px;align-items:start}
+  .cal-conv h2{grid-area:h}
+  .cal-conv-form{grid-area:form}
+  .cal-conv-out{grid-area:out;min-height:96px}
+  .cal-conv>.cal-hint{grid-area:hint}
+}

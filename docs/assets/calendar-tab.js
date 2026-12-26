@@ -237,10 +237,10 @@
           el('button', { type: 'button', class: 'cal-del', 'aria-label': 'حذف یادداشت: ' + text, text: '×', onclick: function () { removeEvent(k, i); } })]);
       })) : null,
       el('div', { class: 'cal-deadline' }, [
-        el('label', { for: 'cal-days', text: 'شمارش مهلت' }),
+        el('label', { for: 'cal-days', text: 'شمارش مهلت از این روز (به روز)' }),
         el('div', { class: 'cal-days-row' }, [
           el('input', { id: 'cal-days', type: 'number', min: '1', max: '365', value: '10', inputmode: 'numeric', 'aria-label': 'تعداد روز' }),
-          el('button', { type: 'button', class: 'btn ghost', text: 'روز', onclick: function () { var n = J.toEn((doc.getElementById('cal-days') || {}).value || '0'); if (+n > 0) addDeadline(d, Math.min(365, +n)); } })
+          el('button', { type: 'button', class: 'btn ghost', text: 'افزودن مهلت', onclick: function () { var n = J.toEn((doc.getElementById('cal-days') || {}).value || '0'); if (+n > 0) addDeadline(d, Math.min(365, +n)); } })
         ]),
         el('p', { class: 'cal-hint', text: 'فقط روزهای تقویم شمرده می‌شوند؛ مبدأ و استثناها را با جدول مهلت‌ها بسنجید.' })
       ])
