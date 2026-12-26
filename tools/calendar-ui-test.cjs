@@ -56,13 +56,14 @@ const ADD_OFF = page => page.addInitScript(() => {
     // that day is read from the same page (the reset of the detail pane happens on the next drawing).
     await page.fill('#cal-jump', '۱۴۰۵/۰۹/۰۱');
     await page.press('#cal-jump', 'Enter');
-    const status = await page.evaluate(() => ({
-      ok: false,
-      note: (document.getElementById('cal-note') || {}).value || '',
-      selected: (document.querySelector('#calendar .cal-cell.selected') || {}).dataset ? document.querySelector('#calendar .cal-cell.selected').dataset.day : null,
-      detail: (document.querySelector('#calendar .cal-detail-day') || {}).textContent || ''
-    }));
-    console.log('DEBUG calendar before note', JSON.stringify(status));
+    console.log('DEBUG calendar before note', JSON.stringify(await page.evaluate(() => ({
+      field: !!(document.getElementById('cal-note')),
+      ids: [...document.querySelectorAll('#cal-note')].length,
+      allInputs: [...document.querySelectorAll('#calendar input')].map(i => i.id || i.type).slice(0, 12),
+      stage: document.querySelectorAll('#calendar .cal-stage').length,
+      layout: document.querySelectorAll('#calendar .cal-layout').length,
+      detailKids: (document.querySelector('#calendar .cal-detail') || { children: [] }).children.length
+    }))));
     // Keyboard: arrow keys move between days.
     await page.locator('#calendar .cal-cell[data-day="1"]').focus();
     await page.keyboard.press('ArrowLeft');
