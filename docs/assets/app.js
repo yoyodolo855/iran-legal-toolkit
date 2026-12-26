@@ -162,7 +162,13 @@
     calendarReady = true;
     var box = $('#calendar');
     if (!window.CalendarTab || !box) return;
-    window.CalendarTab.mount(box);
+    try {
+      window.CalendarTab.mount(box);
+    } catch (err) {
+      // A date engine failure must not leave an empty tab.
+      box.textContent = 'تقویم بارگذاری نشد؛ صفحه را دوباره باز کنید.';
+      return;
+    }
     getJson('calendar.json').then(function (data) {
       if (data && window.CalendarTab.setLunar(data)) window.CalendarTab.refresh();
     }).catch(function () { /* the fixed solar holidays still work; lunar ones need the data file */ });

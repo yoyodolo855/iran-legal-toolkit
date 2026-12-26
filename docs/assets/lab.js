@@ -1,7 +1,14 @@
 (function () {
   'use strict';
-  const base='https://iran-legal-ai.yousef-yousefi23.workers.dev';
+  // The optional Worker lives on a personal subdomain (see worker/README.md): save your own address in
+  // localStorage under ilt:worker before the page scripts run, e.g. in the browser console:
+  //   localStorage.setItem('ilt:worker', JSON.stringify('https://<worker>.<account>.workers.dev'))
+  const DEFAULT_WORKER = '';
+  let base = DEFAULT_WORKER;
+  try { base = JSON.parse(localStorage.getItem('ilt:worker') || '""') || DEFAULT_WORKER; } catch (_) { base = DEFAULT_WORKER; }
+  base = String(base || '').replace(/\/+$/, '');
   async function call(path,body,ms) {
+    if (!/^https:\/\/[^\s]+$/.test(base)) throw new Error('نشانی Worker در این صفحه تنظیم نشده است.');
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);
     try {
       const r=await fetch(base+path,{signal:ctl.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
