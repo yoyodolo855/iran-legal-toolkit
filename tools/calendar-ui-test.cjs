@@ -25,8 +25,9 @@ const ADD_OFF = page => page.addInitScript(() => {
     // One drawn month plus the two neighbour cards; the neighbours carry no day buttons.
     const days = await cells.count();
     if (days < 28 || days > 31) throw new Error('unexpected day count ' + days);
-    if (await page.locator('#p-calendar .cal-wing').count() !== 2) throw new Error('neighbour cards missing');
-    if (await page.locator('#p-calendar .cal-wing .cal-cell').count() !== 0) throw new Error('neighbour cards should hold no day buttons');
+    if (await page.locator('#p-calendar .cal-wing').count() !== 2) throw new Error('neighbour spines missing');
+    if (await page.locator('#p-calendar .cal-wing .cal-cell').count() !== 0) throw new Error('neighbour spines should hold no day buttons');
+    if (await page.locator('#p-calendar .cal-plate').count() !== 1) throw new Error('exactly one month plate at a time');
 
     // The arrows roll the wheel one month each way.
     const before = await title();

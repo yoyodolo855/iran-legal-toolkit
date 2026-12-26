@@ -99,25 +99,20 @@
     return p;
   }
 
-  // Neighbouring months: name and a small dot grid; no day buttons (they are one click away).
+  // The neighbouring months sit beside the plate as narrow spines: the name of the month, turned on its side,
+  // so the wheel reads as three cards in a row and a tap on a spine rolls to that month. They never overlap
+  // the days and they are always visible, on a phone as well.
   function wing(offset) {
     var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, offset);
-    var box = el('div', { class: 'cal-wing ' + (offset < 0 ? 'prev' : 'next'), 'aria-hidden': 'true' });
-    box.append(
+    var side = offset < 0 ? 'prev' : 'next';
+    var b = el('button', { type: 'button', class: 'cal-wing ' + side, 'aria-label': 'رفتن به ' + J.MONTHS[d.jm - 1] + ' ' + fa(d.jy),
+      title: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) });
+    b.append(
       el('span', { class: 'cal-wing-name', text: J.MONTHS[d.jm - 1] }),
-      el('span', { class: 'cal-wing-year', text: fa(d.jy) }),
-      dots(d)
+      el('span', { class: 'cal-wing-year', text: fa(d.jy) })
     );
-    return box;
-  }
-  function dots(d) {
-    var g = el('div', { class: 'cal-dots' });
-    var start = J.weekday(J.jalaliToJdn(d.jy, d.jm, 1)), len = J.monthLength(d.jy, d.jm);
-    for (var i = 0; i < 42; i++) {
-      var day = i - start + 1, on = day >= 1 && day <= len;
-      g.append(el('i', { class: (on ? '' : 'off ') + (on && J.isDayOff({ jy: d.jy, jm: d.jm, jd: day }) ? 'off-day' : '') }));
-    }
-    return g;
+    b.addEventListener('click', function () { roll(offset < 0 ? -1 : 1); });
+    return b;
   }
 
   // ── the wheel ─────────────────────────────────────────────────────────────
@@ -442,7 +437,7 @@
     kind.addEventListener('change', run);
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(); } });
     run();
-    return el('section', { class: 'card cal-conv', 'aria-labelledby': 'cal-conv-h' }, [
+    return el('section', { class: 'cal-conv', 'aria-labelledby': 'cal-conv-h' }, [
       el('h2', { id: 'cal-conv-h', text: 'تبدیل تاریخ' }),
       el('div', { class: 'cal-conv-form' }, [kind, input]),
       out,
