@@ -52,12 +52,8 @@ const ADD_OFF = page => page.addInitScript(() => {
     const convert = await page.locator('#calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۰۱/.test(convert)) throw new Error('conversion missing: ' + convert);
 
-    // A note made on the selected day survives a reload. The field is unique on the page, so it is found
-    // by its id and the text is typed into it; the note is added with the button a reader presses.
-    // The note field is opened only inside the real panel: a hidden ancestor would refuse the typing.
-    await page.locator('#calendar .cal-panel-check').count();
-    // Typed with the keyboard after clicking the field, the way a reader would: page.fill focuses and
-    // writes in a different order, and a redraw between the two can replace the field underneath.
+    // A note made on the selected day survives a reload. Typed with the keyboard after clicking the field,
+    // the way a reader would; the note is added with the button a reader presses.
     await page.click('#cal-note');
     await page.keyboard.type('جلسهٔ دادگاه');
     const typed = await page.evaluate(() => (document.getElementById('cal-note') || {}).value || '');
