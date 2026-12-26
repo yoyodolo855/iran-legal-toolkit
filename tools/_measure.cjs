@@ -57,12 +57,26 @@ const fs = require('node:fs');
       const p2 = `/tmp/shot-${vp.name}-full.png`;
       await page.locator('#p-calendar').screenshot({ path: p2 }).catch(() => {});
       if (fs.existsSync(p2)) shots.push([vp.name + '-panel', fs.readFileSync(p2).toString('base64')]);
-      // all pages quick overflow check
+      // every tab and the legal pages: overflow and a shot of the first screen
       for (const tab of ['chat', 'calc', 'edit', 'get']) {
         await page.goto(`http://127.0.0.1:8080/?tool=${tab}`);
-        await page.waitForTimeout(800);
+        await page.waitForTimeout(900);
         const o = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, i: innerWidth }));
         if (o.w > o.i + 2) console.log('OVERFLOW on', tab, JSON.stringify(o));
+        const shot = `/tmp/shot-${vp.name}-${tab}.png`;
+        await page.screenshot({ path: shot });
+        shots.push([vp.name + '-' + tab, fs.readFileSync(shot).toString('base64')]);
+      }
+      if (vp.name === 'phone') {
+        for (const p2 of ['articles', 'hazineh-dadrasi-1405', 'mohlat-tajdid-nazar']) {
+          await page.goto(`http://127.0.0.1:8080/${p2}.html`);
+          await page.waitForTimeout(500);
+          const o = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, i: innerWidth }));
+          if (o.w > o.i + 2) console.log('OVERFLOW on page', p2, JSON.stringify(o));
+          const shot = `/tmp/shot-${vp.name}-${p2}.png`;
+          await page.screenshot({ path: shot });
+          shots.push([vp.name + '-' + p2, fs.readFileSync(shot).toString('base64')]);
+        }
       }
       await page.close();
     }
