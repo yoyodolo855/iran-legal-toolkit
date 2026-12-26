@@ -254,17 +254,24 @@
     var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, n);
     go({ jy: d.jy, jm: d.jm });
   }
+  // Set while go() redraws the stage: the click that opened this day belongs to the old cell, so the
+  // day's selected state is marked on the redrawn cell by go() itself.
   function go(d) {
     state.jy = d.jy; state.jm = d.jm;
     store('view', { jy: state.jy, jm: state.jm });
     renderStage();
     renderYear();
     markToday();
+    if (state.selected && state.selected.jy === state.jy && state.selected.jm === state.jm) {
+      var now = stage.querySelector('.cal-cell[data-day="' + state.selected.jd + '"]');
+      if (now) { now.classList.add('selected'); now.tabIndex = 0; }
+    }
     fillDetail();
   }
   function select(date, focus) {
     state.selected = date;
-    if (date.jy !== state.jy || date.jm !== state.jm) { go({ jy: date.jy, jm: date.jm }); }
+    // The day itself is marked after the stage is in its month, never on a cell about to be replaced.
+    if (date.jy !== state.jy || date.jm !== state.jm) { go({ jy: date.jy, jm: date.jm }); if (focus) { var c = stage.querySelector('.cal-cell.selected'); if (c) c.focus(); } return; }
     Array.prototype.forEach.call(stage.querySelectorAll('.cal-cell.selected'), function (c) { c.classList.remove('selected'); c.tabIndex = -1; });
     var cell = stage.querySelector('.cal-cell[data-day="' + date.jd + '"]');
     if (cell) { cell.classList.add('selected'); cell.tabIndex = 0; if (focus) cell.focus(); }
