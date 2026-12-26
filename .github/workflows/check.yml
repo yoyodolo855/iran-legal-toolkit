@@ -23,7 +23,8 @@ jobs:
       - run: node tools/bank-test.cjs
       - run: node tools/route-test.cjs
       - run: node tools/worker-test.mjs
-      - run: node tools/docx-test.cjs && node tools/casebook-test.cjs && node tools/diyeh-test.cjs
+      - run: node tools/docx-test.cjs && node tools/casebook-test.cjs && node tools/diyeh-test.cjs && node tools/calendar-test.cjs && node tools/fa-test.cjs
+      - run: node tools/qavanin-tidy-test.cjs && node tools/seo-test.cjs
       - run: python3 tools/test_coverage500.py && python3 tools/test_review_queue.py
       - run: python3 tools/test_legal_graph.py && python3 tools/test_qavanin_review.py && python3 tools/test_context_map.py && python3 tools/test_rc_majlis.py
       - uses: actions/setup-node@v4
@@ -41,3 +42,4 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/doclib-smoke.cjs
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/casebook-smoke.cjs
           NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/docx-import-smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/editor/node_modules" node tools/calendar-ui-test.cjs

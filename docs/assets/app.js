@@ -67,9 +67,9 @@
   function pageView(tab) { track('page_view', { page_title: document.title + ' — ' + tab, page_location: location.href.split('#')[0] + '#' + tab, page_path: location.pathname + '#' + tab }); }
 
   /* ---------------- tabs ---------------- */
-  var TABS = ['chat', 'calc', 'edit', 'get'];
+  var TABS = ['chat', 'calc', 'edit', 'get', 'calendar'];
   var tabs = TABS.map(function (k) { return $('#t-' + k); });
-  var thumb = $('.seg-thumb'), lastTab = null;
+  var thumb = $('.seg-thumb'), lastTab = null, calendarReady = false;
   var sunEditorInstance, starting;
   function asset(name) {
     return new Promise(function (resolve, reject) {
@@ -139,11 +139,35 @@
     // RTL: the thumb starts at the right edge; each next tab is one width to the left.
     thumb.style.transform = 'translateX(' + (-100 * i) + '%)';
     if (focus) tabs[i].focus();
-    if (push !== false && location.hash !== '#' + TABS[i]) history.replaceState(null, '', '#' + TABS[i]);
+    openTab(i, push !== false);
     if (TABS[i] === 'chat' && !chatReady) initChat();
     if (TABS[i] === 'edit') initSunEditor();
+    if (TABS[i] === 'calendar' && !calendarReady) initCalendar();
     if (lastTab !== TABS[i]) { lastTab = TABS[i]; pageView(TABS[i]); }
   }
+  var LABEL = { chat: 'گفت‌وگو', calc: 'هزینهٔ دادرسی', edit: 'ویرایشگر', get: 'دانلود پلاگین', calendar: 'تقویم' };
+  // One URL per tool: ?tool=fee (and the old #calc) both land on the same tab. The query form is what the
+  // sitemap lists, so a search result opens the right tool without depending on a fragment.
+  function openTab(i, write) {
+    var slug = TOOL_SLUG[TABS[i]] || TABS[i], query = '?tool=' + slug;
+    var atHome = location.protocol !== 'file:' && /\/(index\.html)?$/.test(location.pathname);
+    if (write) {
+      try {
+        if (atHome && location.search !== query && history.replaceState) history.replaceState(null, '', query + location.hash);
+        else if (location.hash !== '#' + TABS[i]) history.replaceState(null, '', '#' + TABS[i]);
+      } catch (_) { /* a file:// page may refuse history changes */ }
+    }
+    document.title = TITLES[TABS[i]] || (LABEL[TABS[i]] + ' | جعبه‌ابزار حقوقی ایران');
+  }
+  var TOOL_SLUG = { calc: 'fee', edit: 'editor', get: 'install', calendar: 'calendar' };
+  // Same titles as the sitemap sections; the home page's own title is in the HTML.
+  var TITLES = {
+    chat: 'جعبه‌ابزار حقوقی ایران | پرسش حقوقی رایگان، هزینهٔ دادرسی ۱۴۰۵ و متن قانون',
+    calc: 'هزینهٔ دادرسی ۱۴۰۵ و برآورد دیه | جعبه‌ابزار حقوقی ایران',
+    edit: 'ویرایشگر متن حقوقی و فایل ورد فارسی | جعبه‌ابزار حقوقی ایران',
+    get: 'دانلود و نصب پلاگین حقوقی برای هوش مصنوعی | جعبه‌ابزار حقوقی ایران',
+    calendar: 'تقویم شمسی ۱۴۰۵ و تبدیل تاریخ (میلادی، قمری) | جعبه‌ابزار حقوقی ایران'
+  };
   tabs.forEach(function (t, i) {
     t.addEventListener('click', function () { selectTab(i); });
     t.addEventListener('keydown', function (e) {
@@ -154,7 +178,30 @@
       if (n !== null) { e.preventDefault(); selectTab(n, true); }
     });
   });
-  function fromHash() { var i = TABS.indexOf(location.hash.slice(1)); return i < 0 ? 0 : i; }
+  function fromHash() {
+    var bySlug = { fee: 'calc', editor: 'edit', install: 'get', calendar: 'calendar', chat: 'chat', calc: 'calc', edit: 'edit', get: 'get' };
+    var tool = (new URLSearchParams(location.search)).get('tool');
+    if (tool && bySlug[tool]) return TABS.indexOf(bySlug[tool]);
+    var i = TABS.indexOf(location.hash.slice(1));
+    return i < 0 ? 0 : i;
+  }
+
+  /* تقویم: pure date logic in calendar.js, the 3D view in calendar-tab.js, lunar holidays in data/calendar.json */
+  function initCalendar() {
+    calendarReady = true;
+    var box = $('#calendar');
+    if (!window.CalendarTab || !box) return;
+    try {
+      window.CalendarTab.mount(box);
+    } catch (err) {
+      // A date engine failure must not leave an empty tab.
+      box.textContent = 'تقویم بارگذاری نشد؛ صفحه را دوباره باز کنید.';
+      return;
+    }
+    getJson('calendar.json').then(function (data) {
+      if (data && window.CalendarTab.setLunar(data)) window.CalendarTab.refresh();
+    }).catch(function () { /* the fixed solar holidays still work; lunar ones need the data file */ });
+  }
   window.addEventListener('hashchange', function () { selectTab(fromHash(), false, false); });
 
   /* ======================================================================
@@ -823,7 +870,7 @@
      ====================================================================== */
   var doc = $('#doc'), eStatus = $('#e-status'), saveTimer, fileName = store.get('docName', 'سند');
   function stats() {
-    var t = doc.innerText.trim(), w = t ? t.split(/\s+/).length : 0;
+    var t = (doc.innerText || '').trim(), w = t ? t.split(/\s+/).length : 0;
     return FAd.toFaDigits(w) + ' واژه · ' + FAd.toFaDigits(t.replace(/\s/g, '').length) + ' نویسه';
   }
   function setStatus(msg) { eStatus.textContent = (msg ? msg + ' · ' : '') + stats(); }

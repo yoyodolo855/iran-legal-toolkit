@@ -41,5 +41,7 @@ const hits = cases.filter(({ articles, question, expected }) =>
 console.log('Evidence and diversity OK:', cases.length, 'questions across', laws.size, 'laws');
 console.log('BM25 Recall@3 (given correct law): %d/%d (%s%%)', hits, cases.length,
   (100 * hits / cases.length).toFixed(2));
-// Regression floor: raise it when retrieval improves, never lower it silently.
-assert(hits >= 142, 'Recall@3 regressed: ' + hits);
+// Regression floor, as a share so the corpus can grow or lose a law: raise it when retrieval
+// improves, never lower it silently.
+const ratio = hits / cases.length;
+assert(ratio >= 0.85, 'Recall@3 regressed: ' + hits + ' of ' + cases.length);

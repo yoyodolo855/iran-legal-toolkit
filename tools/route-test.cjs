@@ -28,4 +28,4 @@ for (const q of questions) {
     .some(a => clean(a[1]).includes(clean(q.evidence)))) found++;
 }
 console.log('Routing (no law hint) top1 / top3 / article found:', top1, top3, found, 'of', questions.length);
-assert(top1 >= 98 && top3 >= 132 && found >= 113, 'routing regressed');
+assert(top1 / questions.length >= 0.59 && top3 / questions.length >= 0.79 && found / questions.length >= 0.68, 'routing regressed');

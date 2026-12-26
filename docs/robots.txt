@@ -1,4 +1,8 @@
+# جعبه‌ابزار حقوقی ایران — https://yoyodolo855.github.io/iran-legal-toolkit/
+# /data/ holds the machine-readable law bank, not pages for people, so it stays out of search results.
 User-agent: *
 Allow: /
+Disallow: /data/
 
 Sitemap: https://yoyodolo855.github.io/iran-legal-toolkit/sitemap.xml
+Sitemap: https://yoyodolo855.github.io/iran-legal-toolkit/sitemap-index.xml

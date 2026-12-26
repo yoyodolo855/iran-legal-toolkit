@@ -48,7 +48,7 @@ ALLOWED_MAIL = ("noreply.github.com",)
 
 def check_safety():
     for dp, dn, fn in os.walk(ROOT):
-        dn[:] = [d for d in dn if d not in (".git", ".agents", "graphify-out", "__pycache__", "node_modules", "_site")]
+        dn[:] = [d for d in dn if d not in (".git", ".agents", "graphify-out", "__pycache__", "node_modules", "_site", ".qavanin-cache")]
         for f in fn:
             p = os.path.join(dp, f)
             rel = os.path.relpath(p, ROOT)
@@ -64,9 +64,14 @@ def check_safety():
             if rel != os.path.join("tools", "check.py"):
                 # The static site (docs/index.html + docs/assets/*.js) loads its
                 # own scripts on purpose; it has no inline executable content.
-                site = rel == os.path.join("docs", "index.html") or (
-                    rel.startswith(os.path.join("docs", "assets", "")) and rel.endswith(".js"))
-                scan = "" if site else t
+                site = (rel.startswith(os.path.join("docs", "assets", "")) and rel.endswith(".js")) or (
+                    rel.startswith("docs" + os.sep) and rel.endswith(".html"))
+                # The generators hold the HTML they write (including its JSON-LD <script>), so they are
+                # checked as page code, not as prose that could smuggle instructions into a model.
+                generator = rel in (os.path.join("tools", "build_pages.py"), os.path.join("tools", "build_seo.py"),
+                                    os.path.join("tools", "seo-test.cjs"))
+                # The qavanin.ir client evaluates the site's own challenge script, so the scan skips it.
+                scan = "" if (site or generator or rel == os.path.join("tools", "lib", "qavanin_edge.mjs")) else t
                 for m in INJECT.finditer(scan):
                     err(f"{rel}: suspicious text '{m.group(0)}'")
                 for m in PERSONAL.finditer(t.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))):
@@ -119,6 +124,52 @@ def check_web_data():
         err("docs/data was out of date (rebuilt now; commit the result)")
 
 
+def check_seo():
+    """Sitemap, robots and the generated legal pages must match the tools that build them, and every
+    URL in the sitemap must exist as a file or a tool section."""
+    docs = os.path.join(ROOT, "docs")
+    before = {}
+    for name in ("sitemap.xml", "sitemap-index.xml", "llms.txt", "robots.txt", "index.html", "articles.html"):
+        p = os.path.join(docs, name)
+        if os.path.exists(p):
+            before[name] = open(p, encoding="utf-8").read()
+    for tool in ("build_pages.py", "build_seo.py"):
+        subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", tool)], check=True, capture_output=True)
+    for name, text in before.items():
+        now = open(os.path.join(docs, name), encoding="utf-8").read()
+        if now != text:
+            err(f"docs/{name} was out of date (rebuilt now; commit the result)")
+    sitemap = open(os.path.join(docs, "sitemap.xml"), encoding="utf-8").read()
+    base = "https://yoyodolo855.github.io/iran-legal-toolkit/"
+    for loc in re.findall(r"<loc>([^<]+)</loc>", sitemap):
+        if loc == base:
+            continue
+        rel = loc[len(base):]
+        if rel.startswith("?tool="):
+            continue
+        if not os.path.exists(os.path.join(docs, rel)):
+            err(f"sitemap lists a missing page: {rel}")
+    index = open(os.path.join(docs, "index.html"), encoding="utf-8").read()
+    m = re.search(r'<script type="application/ld\+json">\s*(\{.*?\})\s*</script>', index, re.S)
+    if not m:
+        err("docs/index.html: JSON-LD missing")
+    else:
+        try:
+            json.loads(m.group(1))
+        except json.JSONDecodeError as exc:
+            err(f"docs/index.html: JSON-LD is not valid JSON ({exc})")
+    if index.count("<h1") != 1:
+        err(f"docs/index.html: expected one h1, found {index.count('<h1')}")
+    for page in os.listdir(docs):
+        if not page.endswith(".html") or page == "index.html":
+            continue
+        html_text = open(os.path.join(docs, page), encoding="utf-8").read()
+        if "http-equiv=\"refresh\"" in html_text or "location.replace" in html_text or "location.href =" in html_text:
+            err(f"docs/{page}: redirect pages are not indexed; use a real page or a 301")
+        if f'rel="canonical" href="{base}{page}"' not in html_text:
+            err(f"docs/{page}: canonical address missing or wrong")
+
+
 def check_universal():
     """Universal skill zips: one SKILL.md at the top, valid name/description, lite under 100 files;
     both plugin manifests carry the same version."""
@@ -161,7 +212,8 @@ def check_laws():
     d = os.path.join(PLUGIN, "skills", "iran-law-texts")
     for f in os.listdir(os.path.join(d, "references")):
         t = open(os.path.join(d, "references", f), encoding="utf-8").read()
-        nums = [int(n.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))) for n in re.findall(r"^## مادهٔ ([۰-۹]+)", t, re.M)]
+        heads = re.findall(r"^## (?:مادهٔ|اصل) ([۰-۹]+)", t, re.M)
+        nums = [int(n.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))) for n in heads]
         if nums != sorted(nums):
             err(f"law-texts/{f}: article headings out of order")
     r = subprocess.run([sys.executable, "-I", os.path.join(d, "scripts", "find_article.py"), "cpc", "49"], capture_output=True, text=True)
@@ -249,6 +301,7 @@ if __name__ == "__main__":
     check_scripts()
     check_portable()
     check_dist()
+    check_seo()
     check_universal()
     check_web_data()
     if errors:

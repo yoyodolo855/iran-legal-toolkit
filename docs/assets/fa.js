@@ -60,6 +60,18 @@
     return s;
   }
 
+  /** Closed words that are written with نیم‌فاصله in modern Persian: آنها -> آن‌ها، اینطور -> این‌طور. */
+  var CLOSED = {
+    'آنها': 'آن‌ها', 'اینها': 'این‌ها', 'اینطور': 'این‌طور', 'آنطور': 'آن‌طور',
+    'اینگونه': 'این‌گونه', 'آنگونه': 'آن‌گونه', 'همانطور': 'همان‌طور'
+  };
+  function fixWords(s) {
+    return s.replace(/(^|[^\u0600-\u06FF\u200c])([\u0600-\u06FF]+)(?![\u0600-\u06FF\u200c])/g, function (m, before, word) {
+      var fixed = CLOSED[word];
+      return fixed ? before + fixed : m;
+    });
+  }
+
   /** Persian punctuation and spacing. */
   function fixPunct(s) {
     s = s.replace(/(?:\.\s*){2,}\./g, '…').replace(/\.{4,}/g, '…').replace(/…{2,}/g, '…');
@@ -86,12 +98,12 @@
     opts = opts || {};
     if (!/[\u0600-\u06FF]/.test(text)) return text;
     return guarded(text, function (t) {
-      t = fixChars(t); t = convertDigits(t); t = fixZwnj(t); t = fixPunct(t);
+      t = fixChars(t); t = convertDigits(t); t = fixZwnj(t); t = fixWords(t); t = fixPunct(t);
       if (opts.hashv) t = HASHV(t);
       return t;
     });
   }
 
   root.FA = { ZWNJ: ZWNJ, toFaDigits: toFaDigits, toEnDigits: toEnDigits, group: group, convertDigits: convertDigits,
-    fixChars: fixChars, fixZwnj: fixZwnj, fixPunct: fixPunct, HASHV: HASHV, cleanup: cleanup };
+    fixChars: fixChars, fixZwnj: fixZwnj, fixPunct: fixPunct, fixWords: fixWords, HASHV: HASHV, cleanup: cleanup };
 })(typeof window !== 'undefined' ? window : globalThis);
