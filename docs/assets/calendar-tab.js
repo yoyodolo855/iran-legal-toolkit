@@ -190,7 +190,7 @@
       hol.length ? el('div', { class: 'cal-chips' }, hol.map(function (x) { return el('span', { class: 'cal-chip' + (x.kind === 'official' ? '' : ' soft'), text: x.title }); })) : null,
       el('form', { class: 'cal-note-form', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
         el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
-        el('input', { id: 'cal-note', type: 'text', maxlength: '140', value: noteDraft || '', placeholder: 'یادداشت، جلسه، مهلت…', autocomplete: 'off',
+        el('input', { id: 'cal-note', type: 'text', maxlength: '140', value: noteDraft || '', placeholder: 'یادداشت، جلسه، مهلت را بنویسید', autocomplete: 'off',
           oninput: function () { noteDraft = this.value; }, onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(keyOf(state.selected || J.today())); } } }),
         el('button', { class: 'btn soft', type: 'submit', text: 'افزودن' })
       ]),

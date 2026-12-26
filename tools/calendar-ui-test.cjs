@@ -52,18 +52,35 @@ const ADD_OFF = page => page.addInitScript(() => {
     const convert = await page.locator('#calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۰۱/.test(convert)) throw new Error('conversion missing: ' + convert);
 
-    // A note made on the selected day survives a reload. The page picks the day first, then the field of
-    // that day is read from the same page (the reset of the detail pane happens on the next drawing).
+    // A note made on the selected day survives a reload. The field is unique on the page, so it is found
+    // by its id and the text is typed into it; the note is added with the button a reader presses.
     await page.fill('#cal-jump', '۱۴۰۵/۰۹/۰۱');
     await page.press('#cal-jump', 'Enter');
-    console.log('DEBUG calendar before note', JSON.stringify(await page.evaluate(() => ({
-      field: !!(document.getElementById('cal-note')),
-      ids: [...document.querySelectorAll('#cal-note')].length,
-      allInputs: [...document.querySelectorAll('#calendar input')].map(i => i.id || i.type).slice(0, 12),
-      stage: document.querySelectorAll('#calendar .cal-stage').length,
-      layout: document.querySelectorAll('#calendar .cal-layout').length,
-      detailKids: (document.querySelector('#calendar .cal-detail') || { children: [] }).children.length
-    }))));
+    const note = page.locator('#cal-note');
+    const noteError = await page.evaluate(() => {
+      const i = document.getElementById('cal-note');
+      return i && typeof i.focus === 'function' ? '' : 'note field missing or unusable';
+    });
+    if (noteError) throw new Error(noteError);
+    await note.fill('جلسهٔ دادگاه');
+    const typed = await note.inputValue();
+    if (!typed) throw new Error('the note field did not take the text');
+    await page.click('#calendar .cal-note-form button[type="submit"]');
+    await page.waitForFunction((want) => (localStorage.getItem('ilt:cal:events') || '').includes(want),
+      JSON.stringify(typed).slice(1, -1), { timeout: 8000 })
+      .catch(async () => {
+        const dump = await page.evaluate(() => ({ note: (document.getElementById('cal-note') || {}).value, ids: [...document.querySelectorAll('#cal-note')].length, error: (document.getElementById('cal-note') || {}).outerHTML || '' }));
+        throw new Error('note not stored; ' + JSON.stringify(dump));
+      });
+    if (await note.inputValue() !== '') throw new Error('the field was not cleared after saving');
+    await page.reload();
+    await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
+    await page.fill('#cal-jump', '۱۴۰۵/۰۹');
+    await page.press('#cal-jump', 'Enter');
+    await page.locator('#calendar .cal-cell[data-day="1"]').waitFor({ timeout: 8000 });
+    if (await page.locator('#calendar .cal-cell[data-day="1"].has-events').count() !== 1) throw new Error('note marker lost');
+    if (await page.locator('#calendar .cal-cell[data-day="2"].has-events').count() !== 0) throw new Error('note marker on the wrong day');
+
     // Keyboard: arrow keys move between days.
     await page.locator('#calendar .cal-cell[data-day="1"]').focus();
     await page.keyboard.press('ArrowLeft');
