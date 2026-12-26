@@ -74,6 +74,8 @@ const fs = require('node:fs');
           await page.waitForTimeout(500);
           const o = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, i: innerWidth }));
           if (o.w > o.i + 2) console.log('OVERFLOW on page', p2, JSON.stringify(o));
+          const st = await page.evaluate(() => { const p = document.querySelector('.doc-page .lead') || document.querySelector('.doc-page p'); const c = p && getComputedStyle(p); const b = p && p.getBoundingClientRect(); return { align: c && c.textAlign, dir: c && c.direction, w: b && Math.round(b.width), h1: (() => { const h = document.querySelector('.doc-page h1'); return h && getComputedStyle(h).textAlign; })() }; });
+          console.log('PAGE', p2, JSON.stringify(st));
           const shot = `/tmp/shot-${vp.name}-${p2}.png`;
           await page.screenshot({ path: shot });
           shots.push([vp.name + '-' + p2, fs.readFileSync(shot).toString('base64')]);
