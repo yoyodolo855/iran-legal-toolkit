@@ -49,6 +49,10 @@ const ADD_OFF = page => page.addInitScript(() => {
     const note = page.locator('#p-calendar input#cal-note:visible');
     await note.waitFor({ timeout: 8000 });
     await note.click();
+    console.log('DEBUG focus', JSON.stringify(await page.evaluate(() => {
+      const a = document.activeElement, n = document.getElementById('cal-note');
+      return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length };
+    })));
     await page.keyboard.type('جلسهٔ دادگاه');
     await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
       .catch(() => { throw new Error('the note field did not take the text'); });
