@@ -64,7 +64,13 @@ const ADD_OFF = page => page.addInitScript(() => {
     if (noteError) throw new Error(noteError);
     await note.fill('جلسهٔ دادگاه');
     const typed = await note.inputValue();
-    if (!typed) throw new Error('the note field did not take the text');
+    if (!typed) {
+      const dump = await page.evaluate(() => {
+        const n = document.getElementById('cal-note');
+        return { value: n && n.value, disabled: n && n.disabled, readOnly: n && n.readOnly, vis: n && n.offsetParent !== null, type: n && n.type, sameNode: n === document.querySelector('#cal-note') };
+      });
+      throw new Error('the note field did not take the text: ' + JSON.stringify(dump));
+    }
     await page.click('#calendar .cal-note-form button[type="submit"]');
     await page.waitForFunction((want) => (localStorage.getItem('ilt:cal:events') || '').includes(want),
       JSON.stringify(typed).slice(1, -1), { timeout: 8000 })
