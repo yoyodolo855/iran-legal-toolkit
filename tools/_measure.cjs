@@ -44,6 +44,7 @@ const fs = require('node:fs');
           gridStyle: (() => { const g = document.querySelector('#p-calendar .cal-grid'); if (!g) return null; const cs = getComputedStyle(g); return { rows: cs.gridTemplateRows && cs.gridTemplateRows.slice(0, 80), autoRows: cs.gridAutoRows, cols: cs.gridTemplateColumns, flow: cs.gridAutoFlow, gap: cs.gap, height: cs.height, align: cs.alignContent }; })(),
           cellsRect: [...document.querySelectorAll('#p-calendar .cal-grid .cal-cell')].slice(0, 8).map(c => { const b = c.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }),
           sheetRules: [...document.styleSheets].flatMap(sh => { try { return [...sh.cssRules]; } catch (e) { return []; } }).filter(r => r.selectorText && /cal-grid|cal-cell|cal-plate/.test(r.selectorText)).map(r => r.selectorText + '{' + (r.style.cssText || '').slice(0, 90) + '}').slice(0, 10),
+          spines: [...document.querySelectorAll('#p-calendar .cal-wing')].map(w => { const b = w.getBoundingClientRect(); return w.className.replace('cal-wing ', '') + '|' + w.textContent + '|x=' + Math.round(b.x); }),
           plateKids: [...document.querySelectorAll('#p-calendar .cal-plate > *')].map(k => { const b = k.getBoundingClientRect(); return k.className + ':' + Math.round(b.height); }),
           errors: []
         };
