@@ -56,6 +56,8 @@ const ADD_OFF = page => page.addInitScript(() => {
     // pane, so the field is found again first; the test then presses the same button a reader would.
     const noteField = () => page.getByLabel('یادداشت این روز');
     await noteField().fill('جلسهٔ دادگاه');
+    await page.waitForFunction(() => { const i = document.getElementById('cal-note'); return !!i && i.value.length > 0; }, null, { timeout: 5000 })
+      .catch(() => { throw new Error('the note field did not take the text'); });
     const typed = await page.evaluate(() => (document.getElementById('cal-note') || {}).value);
     if (!typed) throw new Error('the note field did not take the text');
     await page.getByRole('button', { name: 'افزودن' }).click();
