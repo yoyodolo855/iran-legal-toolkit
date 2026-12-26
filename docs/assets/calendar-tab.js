@@ -380,21 +380,20 @@
   function renderYear() {
     if (!yearBox) return;
     var today = J.today();
-    yearBox.replaceChildren(el('div', { class: 'cal-year', role: 'list', 'aria-label': 'ماه‌های ' + fa(state.jy) },
-      J.MONTHS.map(function (name, i) {
-        var jm = i + 1, len = J.monthLength(state.jy, jm), start = J.weekday(J.jalaliToJdn(state.jy, jm, 1));
-        var mini = el('div', { class: 'cal-mini', 'aria-hidden': 'true' });
-        for (var x = 0; x < start; x++) mini.append(el('i', { class: 'off' }));
-        for (var day = 1; day <= len; day++) {
-          var hol = J.isDayOff({ jy: state.jy, jm: jm, jd: day });
-          var now = today.jy === state.jy && today.jm === jm && today.jd === day;
-          mini.append(el('i', { class: (hol ? 'off-day ' : '') + (now ? 'today' : '') }));
-        }
-        return el('button', { type: 'button', class: 'cal-month-card' + (jm === state.jm ? ' active' : ''), role: 'listitem',
-          'aria-current': jm === state.jm ? 'true' : null,
-          onclick: function () { select({ jy: state.jy, jm: jm, jd: 1 }); } },
-          [el('span', { class: 'cal-month-name', text: name }), mini]);
-      })));
+    yearBox.replaceChildren.apply(yearBox, J.MONTHS.map(function (name, i) {
+      var jm = i + 1, len = J.monthLength(state.jy, jm), start = J.weekday(J.jalaliToJdn(state.jy, jm, 1));
+      var mini = el('div', { class: 'cal-mini', 'aria-hidden': 'true' });
+      for (var x = 0; x < start; x++) mini.append(el('i', { class: 'off' }));
+      for (var day = 1; day <= len; day++) {
+        var hol = J.isDayOff({ jy: state.jy, jm: jm, jd: day });
+        var now = today.jy === state.jy && today.jm === jm && today.jd === day;
+        mini.append(el('i', { class: (hol ? 'off-day ' : '') + (now ? 'today' : '') }));
+      }
+      return el('button', { type: 'button', class: 'cal-month-card' + (jm === state.jm ? ' active' : ''), role: 'listitem',
+        'aria-current': jm === state.jm ? 'true' : null, 'aria-label': name + ' ' + fa(state.jy),
+        onclick: function () { select({ jy: state.jy, jm: jm, jd: 1 }); } },
+        [el('span', { class: 'cal-month-name', text: name }), mini]);
+    }));
   }
 
   // ── date converter ────────────────────────────────────────────────────────
@@ -478,13 +477,14 @@
     wheel = el('div', { class: 'cal-wheel' });
     stage.append(wheel);
     detail = el('aside', { class: 'cal-detail', 'aria-label': 'روز انتخاب‌شده' });
-    yearBox = el('div', { class: 'cal-year-wrap' });
+    yearBox = el('div', { class: 'cal-months', role: 'list', 'aria-label': 'ماه‌های سال' });
 
     root.replaceChildren(
       nav,
-      el('div', { class: 'cal-layout' }, [stage, detail]),
-      converter(),
-      yearBox,
+      el('div', { class: 'cal-layout' }, [
+        el('div', { class: 'cal-main' }, [stage, converter(), yearBox]),
+        detail
+      ]),
       el('p', { class: 'fine cal-source', text: 'تبدیل تاریخ‌ها حسابی است و سال کبیسهٔ رسمی ایران را رعایت می‌کند. تاریخ قمری تقریبی است و با رؤیت هلال یک روز اختلاف دارد. تعطیلات قمری برای سال‌هایی می‌آید که تقویم رسمی‌شان منتشر شده باشد.' })
     );
 

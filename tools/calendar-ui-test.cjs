@@ -68,7 +68,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.locator('#p-calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 8000 }).catch(() => { throw new Error('keyboard move failed'); });
 
     // The year strip has twelve months and switches the view.
-    if (await page.locator('#p-calendar .cal-month-card').count() !== 12) throw new Error('year strip');
+    if (await page.locator('#p-calendar .cal-months .cal-month-card').count() !== 12) throw new Error('year strip');
     await page.locator('#p-calendar .cal-month-card').nth(2).click();
     await page.waitForFunction(() => /خرداد/.test(document.getElementById('cal-month-title').textContent), null, { timeout: 5000 }).catch(() => { throw new Error('month card failed'); });
 
@@ -78,10 +78,12 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.waitForFunction(() => document.querySelector('#p-calendar .cal-conv-out').textContent.includes('۱۴۰۵/۰۱/۰۱'), null, { timeout: 5000 })
       .catch(() => { throw new Error('converter failed'); });
 
-    // Phone layout: no horizontal overflow, and a day is at least 32 px square.
+    // Phone layout: no horizontal overflow, a day is a comfortable target, and the stage keeps its height.
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2)) throw new Error('horizontal overflow on phone');
     const box = await page.locator('#p-calendar .cal-cell[data-day="1"]').first().boundingBox();
-    if (!box || box.width < 32 || box.height < 32) throw new Error('day cell too small: ' + JSON.stringify(box));
+    if (!box || box.width < 34 || box.height < 34) throw new Error('day cell too small: ' + JSON.stringify(box));
+    const stage = await page.locator('#p-calendar .cal-stage').boundingBox();
+    if (!stage || stage.height > 470) throw new Error('the calendar stage stretched: ' + JSON.stringify(stage));
     if (errors.length) throw new Error(errors.join('\n'));
     console.log('calendar UI test passed');
   } finally {
