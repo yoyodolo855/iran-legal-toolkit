@@ -452,21 +452,23 @@
     state.events = store('events') || {};
 
     var nav = el('div', { class: 'cal-head' }, [
-      el('div', { class: 'cal-nav' }, [
-        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-next', 'aria-label': 'ماه بعد', text: '‹' }),
+      el('div', { class: 'cal-monthbar' }, [
+        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-prev', 'aria-label': 'ماه قبل', text: '›' }),
+        el('h2', { class: 'cal-month-title', id: 'cal-month-title', 'aria-live': 'polite' }),
+        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-next', 'aria-label': 'ماه بعد', text: '‹' })
+      ]),
+      el('div', { class: 'cal-tools' }, [
+        el('div', { class: 'cal-year-nav' }, [
+          el('button', { type: 'button', class: 'cal-arrow', id: 'cal-year-prev', 'aria-label': 'سال قبل', text: '»' }),
+          el('span', { id: 'cal-year-label' }),
+          el('button', { type: 'button', class: 'cal-arrow', id: 'cal-year-next', 'aria-label': 'سال بعد', text: '«' })
+        ]),
         el('button', { type: 'button', class: 'cal-today', id: 'cal-today', text: 'امروز' }),
-        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-prev', 'aria-label': 'ماه قبل', text: '›' })
-      ]),
-      el('h2', { class: 'cal-month-title', id: 'cal-month-title', 'aria-live': 'polite' }),
-      el('div', { class: 'cal-year-nav' }, [
-        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-year-next', 'aria-label': 'سال بعد', text: '»' }),
-        el('span', { id: 'cal-year-label' }),
-        el('button', { type: 'button', class: 'cal-arrow', id: 'cal-year-prev', 'aria-label': 'سال قبل', text: '«' })
-      ]),
-      el('form', { class: 'cal-jump', onsubmit: function (e) { e.preventDefault(); jump(); } }, [
-        el('label', { class: 'sr', for: 'cal-jump', text: 'رفتن به تاریخ شمسی' }),
-        el('input', { id: 'cal-jump', type: 'text', inputmode: 'numeric', maxlength: '10', placeholder: '۱۴۰۵/۰۹/۳۰', autocomplete: 'off' }),
-        el('button', { type: 'submit', class: 'cal-jump-go', text: 'برو' })
+        el('form', { class: 'cal-jump', onsubmit: function (e) { e.preventDefault(); jump(); } }, [
+          el('label', { class: 'sr', for: 'cal-jump', text: 'رفتن به تاریخ شمسی' }),
+          el('input', { id: 'cal-jump', type: 'text', inputmode: 'numeric', maxlength: '10', placeholder: '۱۴۰۵/۰۹/۳۰', autocomplete: 'off' }),
+          el('button', { type: 'submit', class: 'cal-jump-go', text: 'برو' })
+        ])
       ])
     ]);
 

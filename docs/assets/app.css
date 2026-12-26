@@ -230,15 +230,17 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 /* ---------- تقویم (calendar tab) ---------- */
 /* Names are scoped: .cal-year is the strip of twelve months only; the header uses .cal-year-nav. */
 .cal-tab{max-width:1080px;margin:0 auto}
-.cal-head{display:flex;align-items:center;gap:10px;margin:0 auto 16px;max-width:860px;flex-wrap:wrap}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 auto 16px;max-width:1000px;flex-wrap:wrap}
+.cal-monthbar{display:flex;align-items:center;gap:8px}
+.cal-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cal-nav,.cal-year-nav{display:flex;align-items:center;gap:6px;flex:none}
 .cal-arrow{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:20px;line-height:1;cursor:pointer;transition:background .18s,border-color .18s}
 .cal-arrow:hover{background:var(--accent-soft);border-color:var(--accent)}
 .cal-today{height:42px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .cal-today:hover{background:var(--accent-soft);border-color:var(--accent)}
-.cal-month-title{font-size:clamp(19px,2.6vw,24px);font-weight:700;text-align:center;margin:0 auto;letter-spacing:-.01em;flex:1;min-width:10em}
-.cal-year-nav{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600}
-.cal-year-nav .cal-arrow{width:34px;height:34px;font-size:15px}
+.cal-month-title{font-size:clamp(19px,2.6vw,24px);font-weight:700;text-align:center;margin:0;letter-spacing:-.01em;min-width:7.5em}
+.cal-year-nav{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface)}
+.cal-year-nav .cal-arrow{width:34px;height:34px;font-size:15px;border:0}
 .cal-year-nav>span{min-width:3em;text-align:center}
 .cal-jump{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface);height:44px}
 .cal-jump input{width:8.5em;border:0;border-radius:0;text-align:center;font-feature-settings:"tnum";min-height:0;padding:0 10px;background:transparent}
@@ -354,15 +356,21 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .cal-detail{position:static}
   .cal-months{grid-template-columns:repeat(4,1fr)}
   .cal-head{justify-content:space-between}
-  .cal-month-title{order:-1;flex:1 0 100%}
-  .cal-jump{margin-inline-start:auto}
+  .cal-month-title{flex:1 0 100%}
+  .cal-tools{width:100%;justify-content:space-between}
 }
 @media (max-width:560px){
+  .cal-head{flex-direction:column;align-items:stretch;gap:10px}
+  .cal-monthbar{justify-content:space-between}
+  .cal-month-title{flex:1}
+  .cal-tools{display:grid;grid-template-columns:auto 1fr;gap:8px}
+  .cal-tools .cal-jump{grid-column:1/-1}
+  .cal-year-nav{justify-self:start}
+  .cal-today{justify-self:end;width:100%}
   .cal-week{font-size:13px}
   .cal-week .long{display:none}
   .cal-week .short{display:inline;color:var(--ink2)}
-  .cal-jump{width:100%;order:3}
-  .cal-year-nav{margin-inline-start:auto}
+  .cal-jump{width:100%}
   .cal-jump input{flex:1;width:auto}
   .cal-stage{height:400px;perspective:1000px}
   .cal-plate{padding:12px 8px 10px;border-radius:14px}
