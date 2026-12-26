@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
     assert.equal(await paper.getAttribute('dir'), 'rtl');
     assert.match(await paper.innerText(), /حقوق/);
     assert(!requests.includes('/blocked-image'));
+    await page.waitForTimeout(900);   // let the restored draft finish its own autosave before editing
     await paper.click();
     await page.keyboard.press('End');
     await page.keyboard.insertText(' دادگاه');
@@ -101,12 +102,16 @@ const assert = require('node:assert/strict');
     assert(!JSON.stringify(calls).includes('Anf'));
     await page.click('#t-chat');
     const lab = [];
-    await page.route('https://iran-legal-ai.yousef-yousefi23.workers.dev/**', route => {
+    // The optional Worker is configured per reader (ilt:worker); point it at a stand-in address first.
+    await page.evaluate(() => localStorage.setItem('ilt:worker', JSON.stringify('https://lab-test.workers.dev')));
+    await page.route('https://lab-test.workers.dev/**', route => {
       const path = new URL(route.request().url()).pathname;
       lab.push(path);
       const json = path === '/health' ? {version:1, cf:true, gemini:true} : path === '/rank' ? {scores:JSON.parse(route.request().postData()).text.slice(1).map((_,i)=>i%2)} : {text:'در این مورد مادهٔ ۹۹۹۹ را ببینید.',model:'آزمایش'};
       return route.fulfill({ json, headers:{'Access-Control-Allow-Origin':'*'} });
     });
+    await page.reload();
+    await page.click('#t-chat');
     await page.locator('summary').filter({hasText:'آزمایشگاه مدل'}).click();
     await page.click('#lab-check');
     await page.selectOption('#model','worker:cf');
