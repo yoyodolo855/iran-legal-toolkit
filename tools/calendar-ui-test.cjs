@@ -54,13 +54,18 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.fill('#cal-note', 'جلسهٔ دادگاه');
     await page.press('#cal-note', 'Enter');
     // The form saves first and redraws the day afterwards; wait for the saved copy, not for a speed.
-    await page.waitForFunction(() => (localStorage.getItem('ilt:cal:events') || '').includes('جلسهٔ دادگاه'), null, { timeout: 8000 })
-      .catch(async () => { console.log('DEBUG', await page.evaluate(() => ({ note: (document.getElementById('cal-note') || {}).value, ls: localStorage.getItem('ilt:cal:events'), ev: document.querySelector('#calendar .cal-events') && document.querySelector('#calendar .cal-events').innerText, log: (window.__errs || []).join('|') }))); throw new Error('note not stored'); });
+    // The saved note is read back from the page's own store, so the two copies of the Persian text are
+    // compared without depending on how the test file and the runner encode it.
+    await page.waitForFunction(() => {
+      const saved = localStorage.getItem('ilt:cal:events') || '';
+      return saved.includes('\u062c\u0644\u0633\u0647\u0654 \u062f\u0627\u062f\u06af\u0627\u0647');
+    }, null, { timeout: 8000 }).catch(() => { throw new Error('note not stored'); });
     await page.reload();
     await page.locator('#calendar .cal-grid .cal-cell:not(.empty)').first().waitFor({ timeout: 12000 });
     await page.fill('#cal-jump', '۱۴۰۵/۰۹');
     await page.press('#cal-jump', 'Enter');
     if (await page.locator('#calendar .cal-cell[data-day="1"].has-events').count() !== 1) throw new Error('note marker lost');
+    if (await page.locator('#calendar .cal-cell[data-day="2"].has-events').count() !== 0) throw new Error('note marker on the wrong day');
 
     // Keyboard: arrow keys move between days.
     await page.locator('#calendar .cal-cell[data-day="1"]').focus();
