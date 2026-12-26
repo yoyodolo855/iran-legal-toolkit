@@ -126,58 +126,42 @@
     if (sel) sel.tabIndex = 0;
   }
 
+  // A roll turns the wheel: the old month leaves on the side it belongs to, the new one arrives from the
+  // other side. Only transform and opacity move, so the browser composites it; reduced motion just swaps.
   function roll(step, done) {
     if (!step) { if (done) done(); return; }
-    // A press during a roll moves the wheel from where it is; the frames that are still pending finish first.
-    var swaps = state.swaps || (state.swaps = []);
     var d = J.addMonths({ jy: state.jy, jm: state.jm, jd: 1 }, step);
+    var dir = step > 0 ? 1 : -1;                    // 1 = later month
     state.jy = d.jy; state.jm = d.jm;
     store('view', { jy: state.jy, jm: state.jm });
-    if (state.reduced) { renderWheel(); renderYear(); markHeader(); fillDetail(); if (done) done(); return; }
-    var dir = step > 0 ? -1 : 1;   // RTL: the next month comes from the left
-    wheel.style.setProperty('--roll', dir * 62 + 'px');
+    var finish = function () { renderWheel(); renderYear(); markHeader(); fillDetail(); if (done) done(); };
+    if (state.reduced || !PLATES.main) { finish(); return; }
+    var old = PLATES.main;
+    old.classList.add('leaving');
+    old.style.setProperty('--turn', (dir * 1) + '');
     wheel.classList.add('rolling');
-    var changed = false;
+    var swapped = false;
     var swap = function () {
-      if (changed) return;
-      changed = true;
-      renderWheel();
+      if (swapped) return;
+      swapped = true;
+      renderWheel(); renderYear(); markHeader(); fillDetail();
+      var fresh = PLATES.main;
+      if (fresh) {
+        fresh.classList.add('arriving');
+        fresh.style.setProperty('--turn', (-dir) + '');
+        requestAnimationFrame(function () { requestAnimationFrame(function () { fresh.classList.remove('arriving'); }); });
+      }
       wheel.classList.remove('rolling');
-      renderYear(); markHeader(); fillDetail();
-      var i = swaps.indexOf(swap);
-      if (i >= 0) swaps.splice(i, 1);
-      if (!swaps.length) state.rolling = false;
       if (done) done();
     };
-    swaps.push(swap);
-    wheel.addEventListener('transitionend', function onEnd(e) {
-      if (e.propertyName !== 'transform' || e.target !== wheel) return;
-      wheel.removeEventListener('transitionend', onEnd);
+    old.addEventListener('transitionend', function onEnd(e) {
+      if (e.propertyName !== 'opacity' && e.propertyName !== 'transform') return;
+      old.removeEventListener('transitionend', onEnd);
       swap();
     });
-    if (!state.rolling) {
-      state.rolling = true;
-      setTimeout(function () {                               // a slow frame still finishes the roll
-        while (swaps.length) swaps[0]();
-      }, 360);
-    }
+    setTimeout(swap, 230);   // a slow frame still finishes the turn
   }
 
-  function go(d, sameFrame) {
-    if (!d) return;
-    var delta = (d.jy - state.jy) * 12 + (d.jm - state.jm);
-    if (delta) { roll(delta > 0 ? 1 : -1); }
-    else { renderWheel(); renderYear(); markHeader(); fillDetail(); }
-  }
-
-  function markHeader() {
-    var m = doc.getElementById('cal-month-title');
-    if (m) m.textContent = J.MONTHS[state.jm - 1] + ' ' + fa(state.jy);
-    var y = doc.getElementById('cal-year-label');
-    if (y) y.textContent = fa(state.jy);
-  }
-
-  // ── selection and the day panel ───────────────────────────────────────────
   var pendingFocus = false;
   function select(date, focus) {
     state.selected = date;

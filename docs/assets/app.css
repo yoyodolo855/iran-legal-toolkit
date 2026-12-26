@@ -252,11 +252,11 @@ label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 /* the 3D stage */
 .cal-stage{position:relative;height:430px;perspective:1300px;perspective-origin:50% 38%;touch-action:pan-y;cursor:grab}
 .cal-stage.dragging{cursor:grabbing}
-.cal-wheel{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .36s cubic-bezier(.22,.61,.36,1);
-  transform:translateX(var(--drag,0px)) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg))}
-.cal-wheel.rolling .cal-plate{transform:translateX(calc(var(--roll,0px) * .35)) rotateY(calc(var(--roll,0px) * .05)) scale(.985);opacity:.75}
-.cal-plate{transition:transform .3s cubic-bezier(.22,.61,.36,1),opacity .3s}
-
+.cal-wheel{position:absolute;inset:0;transform-style:preserve-3d;
+  transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg))}
+/* turning the wheel: the leaving plate falls back on its side, the new one rises from the other side */
+.cal-plate.leaving{transform:translateX(calc(var(--turn,1) * -64px)) rotateY(calc(var(--turn,1) * -22deg)) scale(.96);opacity:0;z-index:3}
+.cal-plate.arriving{transform:translateX(calc(var(--turn,1) * -64px)) rotateY(calc(var(--turn,1) * 22deg)) scale(.96);opacity:0;transition:none}
 /* the two neighbour months: light cards that curl back on both sides; they hold no day buttons */
 .cal-wing{position:absolute;top:16px;bottom:16px;width:46px;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   padding:12px 4px;border-radius:14px;border:1px solid var(--line2);background:color-mix(in srgb,var(--surface) 82%,var(--bg));
