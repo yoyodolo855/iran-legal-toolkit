@@ -49,7 +49,12 @@ const ADD_OFF = page => page.addInitScript(() => {
     // again after the jump, so the field is located and typed into in one go on the visible element.
     const note = page.locator('#p-calendar input#cal-note:visible');
     await note.waitFor({ timeout: 8000 });
-    await page.evaluate(() => { window.__noteNode = document.getElementById('cal-note'); });
+    await page.evaluate(() => {
+      window.__noteNode = document.getElementById('cal-note');
+      window.__formNode = document.querySelector('.cal-note');
+      window.__asideNode = document.querySelector('.cal-detail');
+      window.__marker = Math.random();
+    });
     await note.click();
     console.log('DEBUG focus', JSON.stringify(await page.evaluate(() => {
       const a = document.activeElement, n = document.getElementById('cal-note');
@@ -58,7 +63,9 @@ const ADD_OFF = page => page.addInitScript(() => {
       return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length,
         top: top && (top.id || top.className || top.tagName), rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)],
         hasFocus: document.hasFocus(), tabIndex: n.tabIndex, disabled: n.disabled,
-        inStage: document.querySelector('.cal-stage').contains(n), sameNode: window.__noteNode === n, hadMarker: !!window.__noteNode, url: location.href, ready: document.readyState, mounts: window.__mounts, fills: window.__fills, path: (() => { const out = []; let e = n; while (e && out.length < 6) { out.push(e.tagName + '.' + (e.className || '').toString().split(' ')[0]); e = e.parentElement; } return out.join(' < '); })() };
+        inStage: document.querySelector('.cal-stage').contains(n), sameNode: window.__noteNode === n, hadMarker: !!window.__noteNode, url: location.href, ready: document.readyState, mounts: window.__mounts, fills: window.__fills,
+        asideSame: window.__asideNode === document.querySelector('.cal-detail'), formSame: window.__formNode === document.querySelector('.cal-note'),
+        oldConnected: window.__noteNode && window.__noteNode.isConnected, marker: window.__marker, path: (() => { const out = []; let e = n; while (e && out.length < 6) { out.push(e.tagName + '.' + (e.className || '').toString().split(' ')[0]); e = e.parentElement; } return out.join(' < '); })() };
     })));
     await page.keyboard.type('جلسهٔ دادگاه');
     await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
