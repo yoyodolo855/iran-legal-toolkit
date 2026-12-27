@@ -82,7 +82,7 @@
       title: names.join(' · ') || null }, [el('span', { class: 'n', text: fa(date.jd) })]);
     if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
     if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
-    b.addEventListener('click', function () { if (isToday) celebrate(); select(date); });
+    b.addEventListener('click', function () { if (isToday) celebrate(); select(date, true); });
     return b;
   }
 
@@ -191,7 +191,7 @@
     if (pendingFocus) {
       pendingFocus = false;
       var c = PLATES.main && PLATES.main.querySelector('.cal-cell.selected');
-      if (c) c.focus();
+      if (c) { try { c.focus({ preventScroll: true }); } catch (_) { c.focus(); } }
     }
   }
 
