@@ -2,7 +2,7 @@
 // Uses the same local server + CHROME_BIN and analytics marker as the other browser tests.
 const { chromium } = require('playwright-core');
 const ADD_OFF = page => page.addInitScript(() => {
-  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  const mark = () => { window.__traceKeys = true; const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
   if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
 });
 
@@ -12,7 +12,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (/^(KEY|SELECT)/.test(m.text())) console.log(m.text()); });
     await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
