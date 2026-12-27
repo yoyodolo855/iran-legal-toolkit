@@ -65,10 +65,10 @@ const ADD_OFF = page => page.addInitScript(() => {
     if (await page.locator('#p-calendar .cal-cell[data-day="29"].noted').count() !== 0) throw new Error('note marker on the wrong day');
 
     // Keyboard: the arrow keys move between days.
-    // Picking a day with the mouse keeps the keyboard on that day; the arrow key then moves to the next one.
+    // Picking a day keeps the keyboard on the calendar, and the arrow key moves to the next day.
     await page.locator('#p-calendar .cal-cell[data-day="30"]').click();
-    await page.locator('#p-calendar .cal-cell[data-day="30"]:focus').waitFor({ timeout: 3000 })
-      .catch(() => { throw new Error('the picked day does not keep the focus'); });
+    await page.locator('#p-calendar .cal-stage:focus').waitFor({ timeout: 3000 })
+      .catch(() => { throw new Error('the calendar does not keep the focus after picking a day'); });
     await page.keyboard.press('ArrowLeft');
     await page.locator('#p-calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 5000 })
       .catch(() => { throw new Error('the arrow key did not move to the next day'); });

@@ -78,7 +78,7 @@
     var b = el('button', { type: 'button', class: cls, role: 'gridcell', 'data-day': date.jd,
       'aria-label': J.formatDate(date) + ': ' + J.WEEK[J.weekday(J.jalaliToJdn(date.jy, date.jm, date.jd))] +
         (names.length ? '، ' + names.join('، ') : '') + (ev.length ? '، ' + fa(ev.length) + ' یادداشت' : ''),
-      'aria-selected': isSel ? 'true' : 'false', tabindex: isSel || (!state.selected && date.jd === 1) ? '0' : '-1',
+      'aria-selected': isSel ? 'true' : 'false', tabindex: '-1',
       title: names.join(' · ') || null }, [el('span', { class: 'n', text: fa(date.jd) })]);
     if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
     if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
@@ -100,7 +100,6 @@
       weekRow(),
       grid
     ]);
-    p.addEventListener('keydown', onKey);
     return p;
   }
 
@@ -147,8 +146,7 @@
     PLATES.next = wing(1);
     wheel.replaceChildren(PLATES.prev, PLATES.main, PLATES.next);
     applyTilt();
-    var sel = PLATES.main.querySelector('.cal-cell.selected') || PLATES.main.querySelector('.cal-cell[data-day="1"]');
-    if (sel) sel.tabIndex = 0;
+
   }
 
   // A roll turns the wheel: the old month leaves on the side it belongs to, the new one arrives from the
@@ -210,9 +208,9 @@
     fillDetail();          // the focus stays on the day cell, never jumps into the note field
     if (pendingFocus) {
       pendingFocus = false;
-      var c = PLATES.main && PLATES.main.querySelector('.cal-cell.selected');
-      // After the click, the browser first clears the focus of the cell it removed; ours comes a tick later.
-      if (c) setTimeout(function () { if (c.isConnected) { try { c.focus({ preventScroll: true }); } catch (_) { c.focus(); } } }, 30);
+      // The stage is never redrawn, so it is the one element that can hold the keyboard across a redraw;
+      // the day under it is the selected one and the arrow keys move from there.
+      try { stage.focus({ preventScroll: true }); } catch (_) { stage.focus(); }
     }
   }
 
@@ -311,12 +309,12 @@
   function onKey(e) {
     var cell = doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.cal-cell[data-day]');
     if (!cell && !/^(Arrow|Home|End|Page)/.test(e.key)) return;
-    var day = cell ? +cell.getAttribute('data-day') : (state.selected ? state.selected.jd : 1);
+    var day = cell ? +cell.getAttribute('data-day') : (state.selected && state.selected.jy === state.jy && state.selected.jm === state.jm ? state.selected.jd : 1);
     var step = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: -7, ArrowDown: 7 };
     if (step[e.key]) {
       e.preventDefault();
       var nd = J.addDays({ jy: state.jy, jm: state.jm, jd: day }, step[e.key]);
-      select(nd, true);
+      select(nd);
     } else if (e.key === 'PageUp' || e.key === 'PageDown') {
       e.preventDefault();
       roll(e.key === 'PageUp' ? -1 : 1, function () {
@@ -512,7 +510,8 @@
       ])
     ]);
 
-    stage = el('div', { class: 'cal-stage', role: 'group', 'aria-label': 'تقویم ماه؛ با کلیدهای جهت بین روزها حرکت کنید' });
+    stage = el('div', { class: 'cal-stage', role: 'group', tabindex: '0', 'aria-label': 'تقویم ماه؛ با کلیدهای جهت بین روزها حرکت کنید' });
+    stage.addEventListener('keydown', onKey);
     wheel = el('div', { class: 'cal-wheel' });
     stage.append(wheel);
     detail = el('aside', { class: 'cal-detail', 'aria-label': 'روز انتخاب‌شده' });
