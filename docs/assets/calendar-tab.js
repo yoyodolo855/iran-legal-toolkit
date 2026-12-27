@@ -187,7 +187,7 @@
     renderWheel();
     renderYear();
     markHeader();
-    fillDetail(pendingFocus);
+    fillDetail();          // the focus stays on the day cell, never jumps into the note field
     if (pendingFocus) {
       pendingFocus = false;
       var c = PLATES.main && PLATES.main.querySelector('.cal-cell.selected');
