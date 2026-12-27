@@ -550,8 +550,12 @@
     },
     refresh: function () {
       if (!wheel) return;
+      // The holidays arrive after the first drawing; the redraw must not take the keyboard focus (or the
+      // note being typed) away from the reader.
+      var focused = doc.activeElement, day = focused && focused.closest && focused.closest('.cal-cell[data-day]');
+      var typing = focused && focused.id === 'cal-note';
       renderWheel(); renderYear(); markHeader();
-      var typing = doc.activeElement && doc.activeElement.id === 'cal-note';
+      if (day) { var again = wheel.querySelector('.cal-cell[data-day="' + day.getAttribute('data-day') + '"]'); if (again) again.focus(); }
       if (!typing) fillDetail();
     }
   };
