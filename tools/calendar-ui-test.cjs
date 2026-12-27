@@ -65,19 +65,13 @@ const ADD_OFF = page => page.addInitScript(() => {
     if (await page.locator('#p-calendar .cal-cell[data-day="29"].noted').count() !== 0) throw new Error('note marker on the wrong day');
 
     // Keyboard: the arrow keys move between days.
-    // Picking a day with the keyboard: the day is clicked, which keeps the focus on it, then the arrow moves on.
+    // Picking a day with the mouse keeps the keyboard on that day; the arrow key then moves to the next one.
     await page.locator('#p-calendar .cal-cell[data-day="30"]').click();
-    await page.waitForTimeout(200);
-    console.log('DEBUG clicked', JSON.stringify(await page.evaluate(() => {
-      const sel = document.querySelector('#p-calendar .cal-cell.selected');
-      let manual = null;
-      if (sel) { sel.focus(); manual = document.activeElement === sel; }
-      return { active: document.activeElement && document.activeElement.getAttribute('data-day'), sel: sel && sel.getAttribute('data-day'),
-        manualFocusWorks: manual, tabindex: sel && sel.getAttribute('tabindex'), hasFocus: document.hasFocus() };
-    })));
+    await page.locator('#p-calendar .cal-cell[data-day="30"]:focus').waitFor({ timeout: 3000 })
+      .catch(() => { throw new Error('the picked day does not keep the focus'); });
     await page.keyboard.press('ArrowLeft');
-    console.log('DEBUG arrowed', JSON.stringify(await page.evaluate(() => ({ active: document.activeElement && document.activeElement.getAttribute('data-day'), sel: (document.querySelector('#p-calendar .cal-cell.selected') || { getAttribute: () => null }).getAttribute('data-day'), title: document.getElementById('cal-month-title').textContent }))));
-    await page.locator('#p-calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 8000 }).catch(() => { throw new Error('keyboard move failed'); });
+    await page.locator('#p-calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 5000 })
+      .catch(() => { throw new Error('the arrow key did not move to the next day'); });
 
     // The year strip has twelve months and switches the view.
     if (await page.locator('#p-calendar .cal-months .cal-month-card').count() !== 12) throw new Error('year strip');
