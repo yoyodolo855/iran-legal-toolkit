@@ -97,6 +97,22 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.waitForFunction((t) => document.getElementById('cal-month-title').textContent !== t, monthBefore, { timeout: 5000 })
       .catch(() => { throw new Error('the swipe did not roll the month'); });
 
+    // The day card lists the holiday's own name, never the element itself.
+    await page.fill('#cal-jump', '۱۴۰۵/۰۹/۰۹');
+    await page.press('#cal-jump', 'Enter');
+    await page.locator('#p-calendar .cal-cell[data-day="9"].selected').waitFor({ timeout: 5000 });
+    const chips = await page.locator('#p-calendar .cal-chips li').allTextContents();
+    if (!chips.length) throw new Error('the holiday of the day is not listed in the card');
+    if (chips.some(t => /HTMLLIElement|object |null/.test(t))) throw new Error('the card prints an element instead of the holiday name: ' + JSON.stringify(chips));
+    if (!chips.some(t => t.includes('فاطمه'))) throw new Error('unexpected holiday text: ' + JSON.stringify(chips));
+    // and a note added to that day shows its text, not the element
+    await page.click('#cal-note');
+    await page.keyboard.type('یادداشت مادر');
+    await page.click('#p-calendar .cal-note button[type="submit"]');
+    await page.locator('#p-calendar .cal-events li').first().waitFor({ timeout: 5000 });
+    const events = await page.locator('#p-calendar .cal-events li').allTextContents();
+    if (events.some(t => /HTMLLIElement|object |null/.test(t))) throw new Error('the note row prints an element: ' + JSON.stringify(events));
+
     // Keyboard: the calendar is one tab stop; the arrow keys walk the days of the month.
     await page.locator('#p-calendar .cal-stage').focus();
     await page.evaluate(() => {

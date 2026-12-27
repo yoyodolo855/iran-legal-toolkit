@@ -31,8 +31,16 @@
   }
   function fa(n) { return J.toFa(n); }
   // replaceChildren(null) would insert the text "null"; optional parts are filtered here.
+  // replaceChildren(null) would print the text "null" and replaceChildren(array) would print the array as
+  // one string ("object HTMLLIElement"); lists are flattened and empty slots dropped here.
   function fill(node) {
-    var kids = Array.prototype.slice.call(arguments, 1).filter(function (c) { return c != null; });
+    var kids = [];
+    (function add(list) {
+      list.forEach(function (c) {
+        if (c == null || c === false) return;
+        if (Array.isArray(c)) add(c); else kids.push(c);
+      });
+    })(Array.prototype.slice.call(arguments, 1));
     node.replaceChildren.apply(node, kids);
     return node;
   }
