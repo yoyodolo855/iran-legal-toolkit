@@ -1,0 +1,23 @@
+name: عکس (موقت)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/e" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory docs &
+          trap 'kill $!' EXIT
+          export CHROME_BIN="$(command -v google-chrome)"
+          NODE_PATH="$RUNNER_TEMP/e/node_modules" node tools/_shot.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-shots
+          path: /tmp/final-*.png
