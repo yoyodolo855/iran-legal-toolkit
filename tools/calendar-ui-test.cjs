@@ -66,7 +66,9 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // Keyboard: the arrow keys move between days.
     await page.locator('#p-calendar .cal-cell[data-day="30"]').focus();
+    console.log('DEBUG before arrow', JSON.stringify(await page.evaluate(() => ({ active: document.activeElement && document.activeElement.getAttribute('data-day'), title: document.getElementById('cal-month-title').textContent }))));
     await page.keyboard.press('ArrowLeft');
+    console.log('DEBUG after arrow', JSON.stringify(await page.evaluate(() => ({ active: document.activeElement && document.activeElement.getAttribute('data-day'), title: document.getElementById('cal-month-title').textContent, selected: (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute ? document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') : null }))));
     await page.locator('#p-calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 8000 }).catch(() => { throw new Error('keyboard move failed'); });
 
     // The year strip has twelve months and switches the view.
