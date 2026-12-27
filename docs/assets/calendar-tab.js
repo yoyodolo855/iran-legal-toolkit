@@ -201,7 +201,11 @@
     var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], occ = J.holidays(d), ev = state.events[k] || [];
     var left = J.remaining(d, J.today());
     var when = left === 0 ? 'امروز' : left > 0 ? fa(left) + ' روز آینده' : fa(-left) + ' روز گذشته';
-    fill(detail, 
+    // The reader may be typing when the panel is redrawn (a late data load, another month): the text and the
+    // cursor stay where they were.
+    var typing = doc.activeElement && doc.activeElement.id === 'cal-note';
+    var caret = typing ? doc.activeElement.selectionStart : 0;
+    fill(detail,
       el('div', { class: 'cal-detail-top' }, [
         el('span', { class: 'cal-big', text: fa(d.jd) }),
         el('span', { class: 'cal-detail-month', text: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) })
@@ -236,9 +240,11 @@
         el('p', { class: 'cal-hint', text: 'فقط روزهای تقویم شمرده می‌شوند؛ مبدأ و استثناها را با جدول مهلت‌ها بسنجید.' })
       ])
     );
-    if (keepTyping) {
+    if (keepTyping || typing) {
       var note = detail.querySelector('#cal-note');
-      if (note) { try { note.focus({ preventScroll: true }); } catch (_) { note.focus(); } }
+      if (note) {
+        try { note.focus({ preventScroll: true }); note.setSelectionRange(caret, caret); } catch (_) { note.focus(); }
+      }
     }
   }
 
@@ -529,6 +535,11 @@
       if (note && data && data.source) note.textContent = 'منبع تعطیلات و مناسبت‌های قمری: ' + data.source + '. ' + note.textContent;
       return J.setLunar(data);
     },
-    refresh: function () { if (wheel) { renderWheel(); renderYear(); markHeader(); fillDetail(); } }
+    refresh: function () {
+      if (!wheel) return;
+      renderWheel(); renderYear(); markHeader();
+      var typing = doc.activeElement && doc.activeElement.id === 'cal-note';
+      if (!typing) fillDetail();
+    }
   };
 })();
