@@ -82,11 +82,11 @@ const ADD_OFF = page => page.addInitScript(() => {
       }, day, { timeout: 5000 }).catch(() => { throw new Error('day ' + day + ' is not shown in the panel'); });
     }
     // a swipe rolls the month instead of opening a day
-    const box = await page.locator('#p-calendar .cal-stage').boundingBox();
+    const stageBox = await page.locator('#p-calendar .cal-stage').boundingBox();
     const monthBefore = await page.locator('#cal-month-title').textContent();
-    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5);
+    await page.mouse.move(stageBox.x + stageBox.width * 0.4, stageBox.y + stageBox.height * 0.5);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.5, { steps: 6 });
+    await page.mouse.move(stageBox.x + stageBox.width * 0.1, stageBox.y + stageBox.height * 0.5, { steps: 6 });
     await page.mouse.up();
     await page.waitForFunction((t) => document.getElementById('cal-month-title').textContent !== t, monthBefore, { timeout: 5000 })
       .catch(() => { throw new Error('the swipe did not roll the month'); });
