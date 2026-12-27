@@ -67,7 +67,14 @@ const ADD_OFF = page => page.addInitScript(() => {
     // Keyboard: the arrow keys move between days.
     // Picking a day with the keyboard: the day is clicked, which keeps the focus on it, then the arrow moves on.
     await page.locator('#p-calendar .cal-cell[data-day="30"]').click();
-    console.log('DEBUG clicked', JSON.stringify(await page.evaluate(() => ({ active: document.activeElement && document.activeElement.getAttribute('data-day'), sel: (document.querySelector('#p-calendar .cal-cell.selected') || { getAttribute: () => null }).getAttribute('data-day') }))));
+    await page.waitForTimeout(200);
+    console.log('DEBUG clicked', JSON.stringify(await page.evaluate(() => {
+      const sel = document.querySelector('#p-calendar .cal-cell.selected');
+      let manual = null;
+      if (sel) { sel.focus(); manual = document.activeElement === sel; }
+      return { active: document.activeElement && document.activeElement.getAttribute('data-day'), sel: sel && sel.getAttribute('data-day'),
+        manualFocusWorks: manual, tabindex: sel && sel.getAttribute('tabindex'), hasFocus: document.hasFocus() };
+    })));
     await page.keyboard.press('ArrowLeft');
     console.log('DEBUG arrowed', JSON.stringify(await page.evaluate(() => ({ active: document.activeElement && document.activeElement.getAttribute('data-day'), sel: (document.querySelector('#p-calendar .cal-cell.selected') || { getAttribute: () => null }).getAttribute('data-day'), title: document.getElementById('cal-month-title').textContent }))));
     await page.locator('#p-calendar .cal-cell[data-day="1"].selected').waitFor({ timeout: 8000 }).catch(() => { throw new Error('keyboard move failed'); });
