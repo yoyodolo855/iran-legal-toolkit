@@ -79,7 +79,9 @@ const ADD_OFF = page => page.addInitScript(() => {
     }, null, { timeout: 5000 }).catch(() => { throw new Error('a clicked day does not appear in the panel'); });
     // and every day of a row behaves the same
     for (const day of ['7', '19', '26']) {
+      await page.evaluate(() => { window.__sel = []; });
       await page.locator('#p-calendar .cal-cell[data-day="' + day + '"]').click();
+      console.log('DEBUG sel after ' + day, JSON.stringify(await page.evaluate(() => ({ sel: window.__sel, big: document.querySelector('#p-calendar .cal-big').textContent, active: document.activeElement && (document.activeElement.className || document.activeElement.tagName) }))));
       await page.waitForFunction((d) => {
         const big = document.querySelector('#p-calendar .cal-big');
         return big && big.textContent.trim() === d;
