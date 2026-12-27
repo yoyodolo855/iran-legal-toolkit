@@ -66,6 +66,31 @@ const ADD_OFF = page => page.addInitScript(() => {
     if (await page.locator('#p-calendar .cal-cell[data-day="29"].noted').count() !== 0) throw new Error('note marker on the wrong day');
 
     // Keyboard: the arrow keys move between days.
+    // A tap on a day opens that day in the panel beside the month (the pointer capture used to swallow it).
+    await page.locator('#p-calendar .cal-cell[data-day="12"]').click();
+    await page.waitForFunction(() => {
+      const big = document.querySelector('#p-calendar .cal-big');
+      const conv = document.querySelector('#p-calendar .cal-convert');
+      return big && big.textContent.trim() === '۱۲' && conv && conv.textContent.includes('۱۴۰۵/۰۹/۱۲');
+    }, null, { timeout: 5000 }).catch(() => { throw new Error('a clicked day does not appear in the panel'); });
+    // and every day of a row behaves the same
+    for (const day of ['7', '19', '26']) {
+      await page.locator('#p-calendar .cal-cell[data-day="' + day + '"]').click();
+      await page.waitForFunction((d) => {
+        const big = document.querySelector('#p-calendar .cal-big');
+        return big && big.textContent.trim() === d;
+      }, day, { timeout: 5000 }).catch(() => { throw new Error('day ' + day + ' is not shown in the panel'); });
+    }
+    // a swipe rolls the month instead of opening a day
+    const box = await page.locator('#p-calendar .cal-stage').boundingBox();
+    const monthBefore = await page.locator('#cal-month-title').textContent();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction((t) => document.getElementById('cal-month-title').textContent !== t, monthBefore, { timeout: 5000 })
+      .catch(() => { throw new Error('the swipe did not roll the month'); });
+
     // Keyboard: the calendar is one tab stop; the arrow keys walk the days, and the month rolls over.
     const selectedDay = () => page.evaluate(() => {
       const c = document.querySelector('#p-calendar .cal-cell.selected');

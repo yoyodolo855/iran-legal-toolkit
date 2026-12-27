@@ -327,7 +327,7 @@
   }
 
   // ── tilt (a few degrees, one transform per frame) ─────────────────────────
-  var tilt = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, raf = 0, live = false, drag = null;
+  var tilt = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, raf = 0, live = false;
   function applyTilt() {
     if (!wheel) return;
     wheel.style.setProperty('--tilt-x', tilt.x.toFixed(2) + 'deg');
@@ -343,36 +343,52 @@
   function wake() { if (!raf && !state.reduced && live) raf = requestAnimationFrame(loop); }
 
   function wireStage() {
+    // A press is not a swipe: the pointer is captured only after the finger or mouse really moves sideways,
+    // so a tap on a day stays a tap and the day button receives its click.
+    var swipe = null, justSwiped = false;
+
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;          // right/middle button is not a gesture
+      if (e.target.closest('.cal-wing')) return;                      // the spines have their own click
+      swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, active: false,
+        threshold: Math.max(36, stage.clientWidth * 0.12) };
+    });
+
     stage.addEventListener('pointermove', function (e) {
-      if (state.reduced) return;
-      if (drag) {
-        var dx = e.clientX - drag.x;
-        wheel.style.setProperty('--drag', dx + 'px');
+      if (swipe) {
+        var dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+        if (!swipe.active) {
+          if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;   // still a press or a vertical scroll
+          swipe.active = true;
+          stage.classList.add('dragging');
+          try { stage.setPointerCapture(swipe.id); } catch (_) { /* optional */ }
+        }
+        wheel.style.setProperty('--drag', (dx * 0.9) + 'px');
         return;
       }
-      if (e.pointerType === 'touch') return;   // a finger is for scrolling and swiping, not for tilt
+      if (state.reduced || e.pointerType === 'touch') return;          // a finger scrolls, it does not tilt
       var r = stage.getBoundingClientRect();
       aim.x = ((e.clientX - r.left) / r.width - 0.5) * -6;
       aim.y = ((e.clientY - r.top) / r.height - 0.5) * 5;
       wake();
     });
+
     stage.addEventListener('pointerleave', function () { aim.x = aim.y = 0; wake(); });
-    stage.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.cal-wing')) return;
-      drag = { x: e.clientX, w: Math.max(40, stage.clientWidth * 0.12) };
-      stage.classList.add('dragging');
-      try { stage.setPointerCapture(e.pointerId); } catch (_) { /* optional */ }
-    });
-    function release(e) {
-      if (!drag) return;
-      var dx = (e && e.clientX ? e.clientX : drag.x) - drag.x, threshold = drag.w;
-      drag = null;
+
+    function endSwipe(e) {
+      if (!swipe) return;
+      var s = swipe; swipe = null;
       stage.classList.remove('dragging');
       wheel.style.setProperty('--drag', '0px');
-      if (Math.abs(dx) > threshold) roll(dx > 0 ? -1 : 1);
+      if (!s.active) return;                                           // a tap: leave the click alone
+      var dx = (e && typeof e.clientX === 'number' ? e.clientX : s.x) - s.x;
+      justSwiped = true;
+      setTimeout(function () { justSwiped = false; }, 0);              // the click that follows a swipe is ignored
+      if (Math.abs(dx) > s.threshold) roll(dx > 0 ? -1 : 1);
     }
-    stage.addEventListener('pointerup', release);
-    stage.addEventListener('pointercancel', function () { drag = null; stage.classList.remove('dragging'); wheel.style.setProperty('--drag', '0px'); });
+    stage.addEventListener('pointerup', endSwipe);
+    stage.addEventListener('pointercancel', endSwipe);
+
     stage.addEventListener('wheel', function (e) {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 0.6) return;
       e.preventDefault();
@@ -381,10 +397,12 @@
       stage._wheel = now;
       roll(e.deltaX > 0 ? -1 : 1);
     }, { passive: false });
+
     stage.addEventListener('click', function (e) {
-      if (e.target.closest('.cal-wing.prev')) roll(-1);
-      if (e.target.closest('.cal-wing.next')) roll(1);
-    });
+      if (justSwiped) { e.stopPropagation(); e.preventDefault(); return; }
+      if (e.target.closest('.cal-wing.prev')) { roll(-1); return; }
+      if (e.target.closest('.cal-wing.next')) { roll(1); }
+    }, true);
   }
 
   function celebrate() {
