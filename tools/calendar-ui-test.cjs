@@ -83,7 +83,10 @@ const ADD_OFF = page => page.addInitScript(() => {
     console.log('DEBUG programmatic', JSON.stringify(await page.evaluate(() => {
       const c = document.querySelector('#p-calendar .cal-cell[data-day="12"]');
       c.click();
-      return { big: document.querySelector('#p-calendar .cal-big').textContent };
+      return { big: document.querySelector('#p-calendar .cal-big').textContent,
+        details: document.querySelectorAll('#p-calendar .cal-detail').length,
+        bigs: [...document.querySelectorAll('#p-calendar .cal-big')].map(x => x.textContent),
+        sel: (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute ? document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') : null };
     })));
     // 2) a real mouse click at the cell's centre
     const c12 = await page.locator('#p-calendar .cal-cell[data-day="12"]').boundingBox();
