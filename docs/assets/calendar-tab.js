@@ -83,8 +83,7 @@
     if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
     if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
     b.addEventListener('click', function (e) {
-      window.__cellClicks = (window.__cellClicks || []).concat([date.jd + (isToday ? '(today)' : '')]);
-      if (isToday) { try { celebrate(); } catch (err) { window.__celebrateErr = err.message; } }
+      if (isToday) celebrate();
       select(date, true);
     });
     return b;
@@ -198,7 +197,6 @@
 
   var pendingFocus = false;
   function select(date, focus) {
-    window.__selCalls = (window.__selCalls || []).concat([date.jd]);
     state.selected = date;
     pendingFocus = !!focus;
     if (date.jy !== state.jy || date.jm !== state.jm) {
@@ -211,7 +209,6 @@
     renderYear();
     markHeader();
     fillDetail();          // the focus stays on the day cell, never jumps into the note field
-    if (window.__traceClick) console.log('SEL-OUT state=' + state.selected.jd + ' panel=' + (P && P.big.textContent) + ' selectedCell=' + (PLATES.main && PLATES.main.querySelector('.cal-cell.selected') && PLATES.main.querySelector('.cal-cell.selected').getAttribute('data-day')));
     if (pendingFocus) {
       pendingFocus = false;
       // The stage is never redrawn, so it is the one element that can hold the keyboard across a redraw;
@@ -405,7 +402,6 @@
     }, { passive: false });
 
     stage.addEventListener('click', function (e) {
-      if (window.__traceClick) console.log('STAGECLICK target=' + (e.target.className || e.target.tagName) + ' phase=' + e.eventPhase + ' swiped=' + justSwiped);
       if (justSwiped) { e.stopPropagation(); e.preventDefault(); return; }
       if (e.target.closest('.cal-wing.prev')) { roll(-1); return; }
       if (e.target.closest('.cal-wing.next')) { roll(1); }
@@ -557,6 +553,7 @@
     doc.getElementById('cal-year-prev').addEventListener('click', function () { select({ jy: state.jy - 1, jm: state.jm, jd: 1 }); });
     doc.getElementById('cal-year-next').addEventListener('click', function () { select({ jy: state.jy + 1, jm: state.jm, jd: 1 }); });
 
+    var lastJump = '';
     function jump() {
       var input = doc.getElementById('cal-jump'), parts = String(J.toEn(input.value || '')).trim().split('/').filter(function (x) { return x !== ''; });
       var ok = parts.length >= 1 && parts.length <= 3 && parts[0].length === 4 && parts.every(function (x) { return /^\d{1,4}$/.test(x); });
@@ -564,11 +561,14 @@
       input.setAttribute('aria-invalid', ok ? 'false' : 'true');
       if (!ok) return;
       var d = { jy: +parts[0], jm: parts[1] ? Math.min(12, Math.max(1, +parts[1])) : state.jm, jd: parts[2] ? Math.min(+parts[2], J.monthLength(+parts[0], Math.min(12, Math.max(1, +parts[1])))) : 1 };
+      lastJump = input.value.trim();
       select(d);
     }
     var jumpInput = doc.getElementById('cal-jump');
     jumpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); jump(); } });
-    jumpInput.addEventListener('change', function () { if (jumpInput.value.trim()) jump(); });
+    // Only a new value in the box jumps. Leaving the box after you picked a day with the mouse must not
+    // put the old date you typed there back.
+    jumpInput.addEventListener('change', function () { var v = jumpInput.value.trim(); if (v && v !== lastJump) jump(); });
 
     renderWheel(); renderYear(); markHeader(); fillDetail();
     wireStage();

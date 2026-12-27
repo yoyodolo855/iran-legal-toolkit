@@ -2,7 +2,7 @@
 // Uses the same local server + CHROME_BIN and analytics marker as the other browser tests.
 const { chromium } = require('playwright-core');
 const ADD_OFF = page => page.addInitScript(() => {
-  const mark = () => { window.__traceClick = true; const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
   if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
 });
 
@@ -11,9 +11,9 @@ const ADD_OFF = page => page.addInitScript(() => {
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
-    page.on('pageerror', e => { errors.push(e.message); page.evaluate((m) => { window.__pageErrors = (window.__pageErrors || []).concat([m]); }, e.message).catch(() => {}); });
+    page.on('pageerror', e => errors.push(e.message));
     // Third-party requests are blocked on purpose (fonts, analytics); only page-side errors count.
-    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); else if (/CLICK/.test(m.text())) console.log(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
     await ADD_OFF(page);
     // Local files are always revalidated: a version-stamped asset must never come from a stale cache.
     await page.route('**/*', route => {
@@ -69,40 +69,9 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // Keyboard: the arrow keys move between days.
     // A tap on a day opens that day in the panel beside the month (the pointer capture used to swallow it).
-    console.log('DEBUG script', JSON.stringify(await page.evaluate(async () => {
-      const src = [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')).find(s => s && s.includes('calendar-tab'));
-      const t = await (await fetch(src, { cache: 'no-store' })).text();
-      return { src, len: t.length, hasSelIn: t.includes('SEL-IN'), hasTryCatch: t.includes('SELECTERR') };
-    })));
-    console.log('DEBUG cell12', JSON.stringify(await page.evaluate(() => {
-      const c = document.querySelector('#p-calendar .cal-cell[data-day="12"]');
-      if (!c) return 'no cell';
-      const b = c.getBoundingClientRect();
-      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-      return { rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)], top: top && (top.className || top.tagName),
-        same: top === c || (top && top.parentElement === c), scrollY: window.scrollY, innerH: innerHeight };
-    })));
-    await page.evaluate(() => {
-      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(t =>
-        document.addEventListener(t, e => console.log('EV ' + t + ' on ' + (e.target.className || e.target.tagName)), true));
-    });
-    // 1) a programmatic click on the button
-    console.log('DEBUG programmatic', JSON.stringify(await page.evaluate(() => {
-      const c = document.querySelector('#p-calendar .cal-cell[data-day="12"]');
-      c.click();
-      return { big: document.querySelector('#p-calendar .cal-big').textContent,
-        details: document.querySelectorAll('#p-calendar .cal-detail').length,
-        bigs: [...document.querySelectorAll('#p-calendar .cal-big')].map(x => x.textContent),
-        sel: (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute ? document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') : null };
-    })));
-    // 2) a real mouse click at the cell's centre
-    const c12 = await page.locator('#p-calendar .cal-cell[data-day="12"]').boundingBox();
-    await page.mouse.click(c12.x + c12.width / 2, c12.y + c12.height / 2);
-    console.log('DEBUG after click', JSON.stringify(await page.evaluate(() => ({
-      big: document.querySelector('#p-calendar .cal-big').textContent,
-      cellClicks: window.__cellClicks, selCalls: window.__selCalls, celebrateErr: window.__celebrateErr || null,
-      errors: (window.__pageErrors || []).slice(0, 3)
-    }))));
+    // The day panel shows the picked day, even though a date was typed in the «برو» box before
+    // (leaving that box used to put the old date back over the reader's click).
+    await page.locator('#p-calendar .cal-cell[data-day="12"]').click();
     await page.waitForFunction(() => {
       const big = document.querySelector('#p-calendar .cal-big');
       const conv = document.querySelector('#p-calendar .cal-convert');
