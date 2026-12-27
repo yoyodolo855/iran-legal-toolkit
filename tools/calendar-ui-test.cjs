@@ -79,13 +79,13 @@ const ADD_OFF = page => page.addInitScript(() => {
     }, null, { timeout: 5000 }).catch(() => { throw new Error('a clicked day does not appear in the panel'); });
     // and every day of a row behaves the same
     for (const day of ['7', '19', '26']) {
-      await page.evaluate(() => { window.__sel = []; });
       await page.locator('#p-calendar .cal-cell[data-day="' + day + '"]').click();
-      console.log('DEBUG sel after ' + day, JSON.stringify(await page.evaluate(() => ({ sel: window.__sel, big: document.querySelector('#p-calendar .cal-big').textContent, active: document.activeElement && (document.activeElement.className || document.activeElement.tagName) }))));
+      // The panel writes Persian digits, so the expected day is compared in Persian.
+      const faDay = String(day).replace(/[0-9]/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[+x]);
       await page.waitForFunction((d) => {
         const big = document.querySelector('#p-calendar .cal-big');
         return big && big.textContent.trim() === d;
-      }, day, { timeout: 5000 }).catch(() => { throw new Error('day ' + day + ' is not shown in the panel'); });
+      }, faDay, { timeout: 5000 }).catch(() => { throw new Error('day ' + day + ' is not shown in the panel'); });
     }
     // a swipe rolls the month instead of opening a day
     const stageBox = await page.locator('#p-calendar .cal-stage').boundingBox();

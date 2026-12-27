@@ -197,7 +197,6 @@
 
   var pendingFocus = false;
   function select(date, focus) {
-    if (window.__sel) window.__sel.push(date.jd);
     state.selected = date;
     pendingFocus = !!focus;
     if (date.jy !== state.jy || date.jm !== state.jm) {
