@@ -192,7 +192,7 @@
       pendingFocus = false;
       var c = PLATES.main && PLATES.main.querySelector('.cal-cell.selected');
       // After the click, the browser first clears the focus of the cell it removed; ours comes a tick later.
-      if (c) setTimeout(function () { try { c.focus({ preventScroll: true }); } catch (_) { c.focus(); } }, 0);
+      if (c) setTimeout(function () { if (c.isConnected) { try { c.focus({ preventScroll: true }); } catch (_) { c.focus(); } } }, 30);
     }
   }
 
