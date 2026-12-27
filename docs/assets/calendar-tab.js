@@ -197,6 +197,7 @@
 
   function fillDetail(keepTyping) {
     if (!detail) return;
+    window.__fills = (window.__fills || 0) + 1;
     if (window.__traceFill) { try { console.log('FILL ' + new Error().stack.split('\n').slice(1, 5).join(' | ')); } catch (_) {} }
     var d = state.selected || J.today(), g = J.gregorian(d), h = J.hijri(d), k = keyOf(d);
     var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], occ = J.holidays(d), ev = state.events[k] || [];
@@ -450,6 +451,7 @@
 
   // ── mount ─────────────────────────────────────────────────────────────────
   function mount(root) {
+    window.__mounts = (window.__mounts || 0) + 1;
     root.classList.add('cal-tab');
     state.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var saved = store('view') || {}, now = J.today();

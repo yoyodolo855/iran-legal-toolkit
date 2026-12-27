@@ -58,7 +58,7 @@ const ADD_OFF = page => page.addInitScript(() => {
       return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length,
         top: top && (top.id || top.className || top.tagName), rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)],
         hasFocus: document.hasFocus(), tabIndex: n.tabIndex, disabled: n.disabled,
-        inStage: document.querySelector('.cal-stage').contains(n), sameNode: window.__noteNode === n, hadMarker: !!window.__noteNode, url: location.href, ready: document.readyState, path: (() => { const out = []; let e = n; while (e && out.length < 6) { out.push(e.tagName + '.' + (e.className || '').toString().split(' ')[0]); e = e.parentElement; } return out.join(' < '); })() };
+        inStage: document.querySelector('.cal-stage').contains(n), sameNode: window.__noteNode === n, hadMarker: !!window.__noteNode, url: location.href, ready: document.readyState, mounts: window.__mounts, fills: window.__fills, path: (() => { const out = []; let e = n; while (e && out.length < 6) { out.push(e.tagName + '.' + (e.className || '').toString().split(' ')[0]); e = e.parentElement; } return out.join(' < '); })() };
     })));
     await page.keyboard.type('جلسهٔ دادگاه');
     await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
