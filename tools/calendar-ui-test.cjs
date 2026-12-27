@@ -15,9 +15,11 @@ const ADD_OFF = page => page.addInitScript(() => {
     // Third-party requests are blocked on purpose (fonts, analytics); only page-side errors count.
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); else if (/CLICK/.test(m.text())) console.log(m.text()); });
     await ADD_OFF(page);
+    // Local files are always revalidated: a version-stamped asset must never come from a stale cache.
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
-      return url.hostname === '127.0.0.1' || url.protocol === 'data:' ? route.continue() : route.abort();
+      if (url.hostname !== '127.0.0.1' && url.protocol !== 'data:') return route.abort();
+      return route.continue({ headers: Object.assign({}, route.request().headers(), { 'cache-control': 'no-cache', pragma: 'no-cache' }) });
     });
     await page.goto('http://127.0.0.1:8080/#calendar');
     const cells = page.locator('#p-calendar .cal-plate .cal-grid .cal-cell:not(.empty)');
