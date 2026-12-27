@@ -67,7 +67,16 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // Keyboard: the arrow keys move between days.
     // A tap on a day opens that day in the panel beside the month (the pointer capture used to swallow it).
+    console.log('DEBUG cell12', JSON.stringify(await page.evaluate(() => {
+      const c = document.querySelector('#p-calendar .cal-cell[data-day="12"]');
+      if (!c) return 'no cell';
+      const b = c.getBoundingClientRect();
+      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return { rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)], top: top && (top.className || top.tagName),
+        same: top === c || (top && top.parentElement === c), scrollY: window.scrollY, innerH: innerHeight };
+    })));
     await page.locator('#p-calendar .cal-cell[data-day="12"]').click();
+    console.log('DEBUG after click', JSON.stringify(await page.evaluate(() => ({ big: document.querySelector('#p-calendar .cal-big').textContent, sel: (document.querySelector('#p-calendar .cal-cell.selected') || {}).outerHTML ? 'yes' : 'no' }))));
     await page.waitForFunction(() => {
       const big = document.querySelector('#p-calendar .cal-big');
       const conv = document.querySelector('#p-calendar .cal-convert');
