@@ -69,6 +69,11 @@ const ADD_OFF = page => page.addInitScript(() => {
 
     // Keyboard: the arrow keys move between days.
     // A tap on a day opens that day in the panel beside the month (the pointer capture used to swallow it).
+    console.log('DEBUG script', JSON.stringify(await page.evaluate(async () => {
+      const src = [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')).find(s => s && s.includes('calendar-tab'));
+      const t = await (await fetch(src, { cache: 'no-store' })).text();
+      return { src, len: t.length, hasSelIn: t.includes('SEL-IN'), hasTryCatch: t.includes('SELECTERR') };
+    })));
     console.log('DEBUG cell12', JSON.stringify(await page.evaluate(() => {
       const c = document.querySelector('#p-calendar .cal-cell[data-day="12"]');
       if (!c) return 'no cell';
