@@ -197,6 +197,7 @@
 
   function fillDetail(keepTyping) {
     if (!detail) return;
+    if (window.__traceFill) { try { console.log('FILL ' + new Error().stack.split('\n').slice(1, 5).join(' | ')); } catch (_) {} }
     var d = state.selected || J.today(), g = J.gregorian(d), h = J.hijri(d), k = keyOf(d);
     var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], occ = J.holidays(d), ev = state.events[k] || [];
     var left = J.remaining(d, J.today());
