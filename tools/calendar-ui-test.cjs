@@ -12,7 +12,8 @@ const ADD_OFF = page => page.addInitScript(() => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    // Third-party requests are blocked on purpose (fonts, analytics); only page-side errors count.
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
     await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
