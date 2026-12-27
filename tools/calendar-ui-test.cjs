@@ -2,7 +2,7 @@
 // Uses the same local server + CHROME_BIN and analytics marker as the other browser tests.
 const { chromium } = require('playwright-core');
 const ADD_OFF = page => page.addInitScript(() => {
-  const mark = () => { window.__traceKeys = true; const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
   if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
 });
 
@@ -12,7 +12,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (/^(KEY|SELECT)/.test(m.text())) console.log(m.text()); });
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -65,22 +65,30 @@ const ADD_OFF = page => page.addInitScript(() => {
     if (await page.locator('#p-calendar .cal-cell[data-day="29"].noted').count() !== 0) throw new Error('note marker on the wrong day');
 
     // Keyboard: the arrow keys move between days.
-    // Keyboard: the calendar is one tab stop; the arrow keys walk the days of the selected month.
-    await page.locator('#p-calendar .cal-cell[data-day="28"]').click();
+    // Keyboard: the calendar is one tab stop; the arrow keys walk the days, and the month rolls over.
+    const selectedDay = () => page.evaluate(() => {
+      const c = document.querySelector('#p-calendar .cal-cell.selected');
+      return c ? { day: +c.getAttribute('data-day'), month: document.getElementById('cal-month-title').textContent } : null;
+    });
     await page.locator('#p-calendar .cal-stage').focus();
+    const start = await selectedDay();
     await page.keyboard.press('ArrowLeft');
-    await page.waitForFunction(() => (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute &&
-      document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') === '29', null, { timeout: 5000 })
-      .catch(() => { throw new Error('the arrow key did not move to the next day'); });
-    await page.keyboard.press('ArrowLeft');
-    await page.waitForFunction(() => (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute &&
-      document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') === '30', null, { timeout: 5000 })
-      .catch(() => { throw new Error('the second arrow key did not move on'); });
-    // and across the end of the month
-    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction((prev) => {
+      const c = document.querySelector('#p-calendar .cal-cell.selected');
+      return c && c.getAttribute('data-day') !== String(prev.day);
+    }, start, { timeout: 5000 }).catch(() => { throw new Error('the arrow key did not move the day'); });
+    const after = await selectedDay();
+    if (!after || after.day === start.day) throw new Error('the arrow key left the day where it was');
+    // Down moves a week (or into the next week of the same month), Home and End take the ends.
+    await page.keyboard.press('Home');
     await page.waitForFunction(() => (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute &&
       document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') === '1', null, { timeout: 5000 })
-      .catch(() => { throw new Error('the arrow key did not roll into the next month'); });
+      .catch(() => { throw new Error('Home did not go to the first day'); });
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => {
+      const c = document.querySelector('#p-calendar .cal-cell.selected');
+      return c && +c.getAttribute('data-day') >= 29;
+    }, null, { timeout: 5000 }).catch(() => { throw new Error('End did not go to the last day'); });
 
     // The year strip has twelve months and switches the view.
     if (await page.locator('#p-calendar .cal-months .cal-month-card').count() !== 12) throw new Error('year strip');

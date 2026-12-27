@@ -194,7 +194,6 @@
 
   var pendingFocus = false;
   function select(date, focus) {
-    if (window.__traceKeys) console.log('SELECT ' + date.jy + '/' + date.jm + '/' + date.jd);
     state.selected = date;
     pendingFocus = !!focus;
     if (date.jy !== state.jy || date.jm !== state.jm) {
@@ -308,7 +307,6 @@
 
   // ── keyboard ──────────────────────────────────────────────────────────────
   function onKey(e) {
-    if (window.__traceKeys) console.log('KEY ' + e.key + ' target=' + (e.target && (e.target.className || e.target.tagName)));
     var cell = doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.cal-cell[data-day]');
     if (!cell && !/^(Arrow|Home|End|Page)/.test(e.key)) return;
     var day = cell ? +cell.getAttribute('data-day') : (state.selected && state.selected.jy === state.jy && state.selected.jm === state.jm ? state.selected.jd : 1);
