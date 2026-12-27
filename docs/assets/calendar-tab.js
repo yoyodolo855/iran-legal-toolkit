@@ -198,6 +198,7 @@
 
   var pendingFocus = false;
   function select(date, focus) {
+    if (window.__traceClick) console.log('SEL-IN ' + date.jd + ' jak=' + (state.jy + '/' + state.jm) + ' prev=' + (state.selected && state.selected.jd));
     state.selected = date;
     pendingFocus = !!focus;
     if (date.jy !== state.jy || date.jm !== state.jm) {
@@ -210,6 +211,7 @@
     renderYear();
     markHeader();
     fillDetail();          // the focus stays on the day cell, never jumps into the note field
+    if (window.__traceClick) console.log('SEL-OUT state=' + state.selected.jd + ' panel=' + (P && P.big.textContent) + ' selectedCell=' + (PLATES.main && PLATES.main.querySelector('.cal-cell.selected') && PLATES.main.querySelector('.cal-cell.selected').getAttribute('data-day')));
     if (pendingFocus) {
       pendingFocus = false;
       // The stage is never redrawn, so it is the one element that can hold the keyboard across a redraw;
