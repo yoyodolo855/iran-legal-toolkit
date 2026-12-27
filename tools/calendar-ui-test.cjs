@@ -97,26 +97,21 @@ const ADD_OFF = page => page.addInitScript(() => {
     await page.waitForFunction((t) => document.getElementById('cal-month-title').textContent !== t, monthBefore, { timeout: 5000 })
       .catch(() => { throw new Error('the swipe did not roll the month'); });
 
-    // Keyboard: the calendar is one tab stop; the arrow keys walk the days, and the month rolls over.
-    const selectedDay = () => page.evaluate(() => {
-      const c = document.querySelector('#p-calendar .cal-cell.selected');
-      return c ? { day: +c.getAttribute('data-day'), month: document.getElementById('cal-month-title').textContent } : null;
-    });
-    await page.evaluate(() => { window.__keys = []; });
+    // Keyboard: the calendar is one tab stop; the arrow keys walk the days of the month.
     await page.locator('#p-calendar .cal-stage').focus();
-    console.log('DEBUG focus', JSON.stringify(await page.evaluate(() => ({ active: document.activeElement && (document.activeElement.className || document.activeElement.tagName), tabindex: document.querySelector('#p-calendar .cal-stage').getAttribute('tabindex') }))));
-    const start = await selectedDay();
-    await page.keyboard.press('ArrowLeft');
-    await page.waitForFunction((prev) => {
+    await page.evaluate(() => {
       const c = document.querySelector('#p-calendar .cal-cell.selected');
-      return c && c.getAttribute('data-day') !== String(prev.day);
-    }, start, { timeout: 5000 }).catch(async () => {
-      console.log('DEBUG keys', JSON.stringify(await page.evaluate(() => ({ keys: window.__keys, start: null, sel: (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute ? document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') : null }))));
-      throw new Error('the arrow key did not move the day');
+      window.__before = c ? c.getAttribute('data-day') : null;
     });
-    const after = await selectedDay();
-    if (!after || after.day === start.day) throw new Error('the arrow key left the day where it was');
-    // Down moves a week (or into the next week of the same month), Home and End take the ends.
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => {
+      const c = document.querySelector('#p-calendar .cal-cell.selected');
+      return !!c && c.getAttribute('data-day') !== window.__before;
+    }, null, { timeout: 5000 }).catch(async () => {
+      const info = await page.evaluate(() => ({ before: window.__before, now: (document.querySelector('#p-calendar .cal-cell.selected') || { getAttribute: () => null }).getAttribute('data-day'), active: document.activeElement && document.activeElement.className }));
+      throw new Error('the arrow key did not move the day: ' + JSON.stringify(info));
+    });
+    // Home and End take the first and the last day of the month on screen.
     await page.keyboard.press('Home');
     await page.waitForFunction(() => (document.querySelector('#p-calendar .cal-cell.selected') || {}).getAttribute &&
       document.querySelector('#p-calendar .cal-cell.selected').getAttribute('data-day') === '1', null, { timeout: 5000 })

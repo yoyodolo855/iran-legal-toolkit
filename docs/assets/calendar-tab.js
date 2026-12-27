@@ -310,7 +310,6 @@
 
   // ── keyboard ──────────────────────────────────────────────────────────────
   function onKey(e) {
-    if (window.__keys) window.__keys.push(e.key + '@' + (doc.activeElement && (doc.activeElement.className || doc.activeElement.tagName)));
     var cell = doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.cal-cell[data-day]');
     if (!cell && !/^(Arrow|Home|End|Page)/.test(e.key)) return;
     var day = cell ? +cell.getAttribute('data-day') : (state.selected && state.selected.jy === state.jy && state.selected.jm === state.jm ? state.selected.jd : 1);
