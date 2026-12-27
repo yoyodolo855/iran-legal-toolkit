@@ -75,7 +75,19 @@ const ADD_OFF = page => page.addInitScript(() => {
       return { rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)], top: top && (top.className || top.tagName),
         same: top === c || (top && top.parentElement === c), scrollY: window.scrollY, innerH: innerHeight };
     })));
-    await page.locator('#p-calendar .cal-cell[data-day="12"]').click();
+    await page.evaluate(() => {
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(t =>
+        document.addEventListener(t, e => console.log('EV ' + t + ' on ' + (e.target.className || e.target.tagName)), true));
+    });
+    // 1) a programmatic click on the button
+    console.log('DEBUG programmatic', JSON.stringify(await page.evaluate(() => {
+      const c = document.querySelector('#p-calendar .cal-cell[data-day="12"]');
+      c.click();
+      return { big: document.querySelector('#p-calendar .cal-big').textContent };
+    })));
+    // 2) a real mouse click at the cell's centre
+    const c12 = await page.locator('#p-calendar .cal-cell[data-day="12"]').boundingBox();
+    await page.mouse.click(c12.x + c12.width / 2, c12.y + c12.height / 2);
     console.log('DEBUG after click', JSON.stringify(await page.evaluate(() => ({ big: document.querySelector('#p-calendar .cal-big').textContent, sel: (document.querySelector('#p-calendar .cal-cell.selected') || {}).outerHTML ? 'yes' : 'no' }))));
     await page.waitForFunction(() => {
       const big = document.querySelector('#p-calendar .cal-big');
