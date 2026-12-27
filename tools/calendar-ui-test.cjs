@@ -2,7 +2,7 @@
 // Uses the same local server + CHROME_BIN and analytics marker as the other browser tests.
 const { chromium } = require('playwright-core');
 const ADD_OFF = page => page.addInitScript(() => {
-  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  const mark = () => { window.__traceClick = true; const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
   if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
 });
 
@@ -13,7 +13,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     // Third-party requests are blocked on purpose (fonts, analytics); only page-side errors count.
-    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); else if (/CLICK/.test(m.text())) console.log(m.text()); });
     await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());

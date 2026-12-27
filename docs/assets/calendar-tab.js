@@ -82,7 +82,7 @@
       title: names.join(' · ') || null }, [el('span', { class: 'n', text: fa(date.jd) })]);
     if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
     if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
-    b.addEventListener('click', function () { if (isToday) celebrate(); select(date, true); });
+    b.addEventListener('click', function (e) { if (window.__traceClick) console.log('CELLCLICK ' + date.jd + ' trusted=' + e.isTrusted); if (isToday) celebrate(); select(date, true); });
     return b;
   }
 
@@ -399,6 +399,7 @@
     }, { passive: false });
 
     stage.addEventListener('click', function (e) {
+      if (window.__traceClick) console.log('STAGECLICK target=' + (e.target.className || e.target.tagName) + ' phase=' + e.eventPhase + ' swiped=' + justSwiped);
       if (justSwiped) { e.stopPropagation(); e.preventDefault(); return; }
       if (e.target.closest('.cal-wing.prev')) { roll(-1); return; }
       if (e.target.closest('.cal-wing.next')) { roll(1); }
