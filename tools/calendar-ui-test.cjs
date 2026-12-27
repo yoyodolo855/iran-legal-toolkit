@@ -2,7 +2,7 @@
 // Uses the same local server + CHROME_BIN and analytics marker as the other browser tests.
 const { chromium } = require('playwright-core');
 const ADD_OFF = page => page.addInitScript(() => {
-  const mark = () => { window.__traceFill = true; const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
+  const mark = () => { const m = document.createElement('meta'); m.name = 'd8a-test'; m.content = 'off'; document.head.append(m); };
   if (document.head) mark(); else document.addEventListener('readystatechange', () => document.head && mark(), { once: true });
 });
 
@@ -12,7 +12,7 @@ const ADD_OFF = page => page.addInitScript(() => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.text().startsWith('FILL')) console.log(m.text().slice(0, 400)); });
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await ADD_OFF(page);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -45,28 +45,11 @@ const ADD_OFF = page => page.addInitScript(() => {
     const convert = await page.locator('#p-calendar .cal-convert').textContent();
     if (!/۱۴۰۵\/۰۹\/۳۰/.test(convert)) throw new Error('conversion missing: ' + convert);
 
-    // A note typed into the day's field and added with the button survives a reload. The panel is drawn
-    // again after the jump, so the field is located and typed into in one go on the visible element.
+    // A note typed into the day's field and added with the button survives a reload. The panel keeps the same
+    // field across redraws, so clicking it and typing is all a reader does.
     const note = page.locator('#p-calendar input#cal-note:visible');
     await note.waitFor({ timeout: 8000 });
-    await page.evaluate(() => {
-      window.__noteNode = document.getElementById('cal-note');
-      window.__formNode = document.querySelector('.cal-note');
-      window.__asideNode = document.querySelector('.cal-detail');
-      window.__marker = Math.random();
-    });
     await note.click();
-    console.log('DEBUG focus', JSON.stringify(await page.evaluate(() => {
-      const a = document.activeElement, n = document.getElementById('cal-note');
-      const b = n.getBoundingClientRect();
-      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-      return { active: a && (a.id || a.tagName), isNote: a === n, count: document.querySelectorAll('#cal-note').length,
-        top: top && (top.id || top.className || top.tagName), rect: [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)],
-        hasFocus: document.hasFocus(), tabIndex: n.tabIndex, disabled: n.disabled,
-        inStage: document.querySelector('.cal-stage').contains(n), sameNode: window.__noteNode === n, hadMarker: !!window.__noteNode, url: location.href, ready: document.readyState, mounts: window.__mounts, fills: window.__fills,
-        asideSame: window.__asideNode === document.querySelector('.cal-detail'), formSame: window.__formNode === document.querySelector('.cal-note'),
-        oldConnected: window.__noteNode && window.__noteNode.isConnected, marker: window.__marker, path: (() => { const out = []; let e = n; while (e && out.length < 6) { out.push(e.tagName + '.' + (e.className || '').toString().split(' ')[0]); e = e.parentElement; } return out.join(' < '); })() };
-    })));
     await page.keyboard.type('جلسهٔ دادگاه');
     await page.waitForFunction(() => (document.getElementById('cal-note') || {}).value.length > 0, null, { timeout: 5000 })
       .catch(() => { throw new Error('the note field did not take the text'); });

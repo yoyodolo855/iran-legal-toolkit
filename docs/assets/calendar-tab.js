@@ -195,59 +195,69 @@
     }
   }
 
+  // The day panel is built once and only its texts and lists are updated afterwards: the note field never
+  // moves under the reader's cursor, whatever redraws happen around it.
+  var P = null;
+  function buildPanel() {
+    var big = el('span', { class: 'cal-big' }), month = el('span', { class: 'cal-detail-month' });
+    var when = el('p', { class: 'cal-detail-when' });
+    var ddl = el('dd'), ddm = el('dd'), ddh = el('dd');
+    var chips = el('ul', { class: 'cal-chips' });
+    var input = el('input', { id: 'cal-note', name: 'cal-note', type: 'text', maxlength: '140', autocomplete: 'off',
+      placeholder: 'یادداشت این روز…', 'aria-label': 'یادداشت این روز',
+      oninput: function () { noteDraft = this.value; },
+      onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(keyOf(state.selected || J.today())); } } });
+    var form = el('form', { class: 'cal-note', onsubmit: function (e) { e.preventDefault(); addEvent(keyOf(state.selected || J.today())); } }, [
+      el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
+      input,
+      el('button', { type: 'submit', class: 'btn soft', text: 'افزودن' })
+    ]);
+    var events = el('ul', { class: 'cal-events' });
+    var days = el('input', { id: 'cal-days', type: 'number', min: '1', max: '365', value: '10', inputmode: 'numeric', 'aria-label': 'تعداد روز' });
+    var deadline = el('div', { class: 'cal-deadline' }, [
+      el('label', { for: 'cal-days', text: 'شمارش مهلت از این روز (به روز)' }),
+      el('div', { class: 'cal-days-row' }, [
+        days,
+        el('button', { type: 'button', class: 'btn ghost', text: 'افزودن مهلت', onclick: function () {
+          var n = J.toEn((days.value || '0')); if (+n > 0) addDeadline(state.selected || J.today(), Math.min(365, +n));
+        } })
+      ]),
+      el('p', { class: 'cal-hint', text: 'فقط روزهای تقویم شمرده می‌شوند؛ مبدأ و استثناها را با جدول مهلت‌ها بسنجید.' })
+    ]);
+    fill(detail,
+      el('div', { class: 'cal-detail-top' }, [big, month]),
+      when,
+      el('dl', { class: 'cal-convert' }, [
+        el('dt', { text: 'شمسی' }), ddl,
+        el('dt', { text: 'میلادی' }), ddm,
+        el('dt', { text: 'قمری' }), ddh
+      ]),
+      chips, form, events, deadline);
+    P = { big: big, month: month, when: when, ddl: ddl, ddm: ddm, ddh: ddh, chips: chips, input: input, events: events, days: days };
+  }
+
   function fillDetail(keepTyping) {
     if (!detail) return;
-    window.__fills = (window.__fills || 0) + 1;
-    if (window.__traceFill) { try { console.log('FILL ' + new Error().stack.split('\n').slice(1, 5).join(' | ')); } catch (_) {} }
+    if (!P) buildPanel();
     var d = state.selected || J.today(), g = J.gregorian(d), h = J.hijri(d), k = keyOf(d);
     var wd = J.WEEK[J.weekday(J.jalaliToJdn(d.jy, d.jm, d.jd))], occ = J.holidays(d), ev = state.events[k] || [];
     var left = J.remaining(d, J.today());
     var when = left === 0 ? 'امروز' : left > 0 ? fa(left) + ' روز آینده' : fa(-left) + ' روز گذشته';
-    // The reader may be typing when the panel is redrawn (a late data load, another month): the text and the
-    // cursor stay where they were.
-    var typing = doc.activeElement && doc.activeElement.id === 'cal-note';
-    var caret = typing ? doc.activeElement.selectionStart : 0;
-    fill(detail,
-      el('div', { class: 'cal-detail-top' }, [
-        el('span', { class: 'cal-big', text: fa(d.jd) }),
-        el('span', { class: 'cal-detail-month', text: J.MONTHS[d.jm - 1] + ' ' + fa(d.jy) })
-      ]),
-      el('p', { class: 'cal-detail-when', text: wd + ' · ' + J.season(d.jm) + ' · ' + when }),
-      el('dl', { class: 'cal-convert' }, [
-        el('dt', { text: 'شمسی' }), el('dd', { text: J.formatDate(d) }),
-        el('dt', { text: 'میلادی' }), el('dd', { text: g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2) }),
-        el('dt', { text: 'قمری' }), el('dd', { text: fa(h.hy) + '/' + fa(h.hm) + '/' + fa(h.hd) + ' · ' + J.HIJRI[h.hm - 1] })
-      ]),
-      occ.length ? el('ul', { class: 'cal-chips' }, occ.map(function (o) {
-        return el('li', { class: o.kind === 'official' ? 'off' : '', text: o.title });
-      })) : null,
-      el('form', { class: 'cal-note', onsubmit: function (e) { e.preventDefault(); addEvent(k); } }, [
-        el('label', { class: 'sr', for: 'cal-note', text: 'یادداشت این روز' }),
-        el('input', { id: 'cal-note', name: 'cal-note', type: 'text', maxlength: '140', value: noteDraft, autocomplete: 'off',
-          placeholder: 'یادداشت این روز…', 'aria-label': 'یادداشت این روز',
-          oninput: function () { noteDraft = this.value; },
-          onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addEvent(k); } } }),
-        el('button', { type: 'submit', class: 'btn soft', text: 'افزودن' })
-      ]),
-      ev.length ? el('ul', { class: 'cal-events' }, ev.map(function (text, i) {
-        return el('li', null, [el('span', { text: text }),
-          el('button', { type: 'button', class: 'cal-del', 'aria-label': 'حذف یادداشت: ' + text, text: '×', onclick: function () { removeEvent(k, i); } })]);
-      })) : null,
-      el('div', { class: 'cal-deadline' }, [
-        el('label', { for: 'cal-days', text: 'شمارش مهلت از این روز (به روز)' }),
-        el('div', { class: 'cal-days-row' }, [
-          el('input', { id: 'cal-days', type: 'number', min: '1', max: '365', value: '10', inputmode: 'numeric', 'aria-label': 'تعداد روز' }),
-          el('button', { type: 'button', class: 'btn ghost', text: 'افزودن مهلت', onclick: function () { var n = J.toEn((doc.getElementById('cal-days') || {}).value || '0'); if (+n > 0) addDeadline(d, Math.min(365, +n)); } })
-        ]),
-        el('p', { class: 'cal-hint', text: 'فقط روزهای تقویم شمرده می‌شوند؛ مبدأ و استثناها را با جدول مهلت‌ها بسنجید.' })
-      ])
-    );
-    if (keepTyping || typing) {
-      var note = detail.querySelector('#cal-note');
-      if (note) {
-        try { note.focus({ preventScroll: true }); note.setSelectionRange(caret, caret); } catch (_) { note.focus(); }
-      }
-    }
+    P.big.textContent = fa(d.jd);
+    P.month.textContent = J.MONTHS[d.jm - 1] + ' ' + fa(d.jy);
+    P.when.textContent = wd + ' · ' + J.season(d.jm) + ' · ' + when;
+    P.ddl.textContent = J.formatDate(d);
+    P.ddm.textContent = g.gy + '/' + ('0' + g.gm).slice(-2) + '/' + ('0' + g.gd).slice(-2);
+    P.ddh.textContent = fa(h.hy) + '/' + fa(h.hm) + '/' + fa(h.hd) + ' · ' + J.HIJRI[h.hm - 1];
+    P.chips.hidden = !occ.length;
+    fill(P.chips, occ.map(function (o) { return el('li', { class: o.kind === 'official' ? 'off' : '', text: o.title }); }));
+    P.events.hidden = !ev.length;
+    fill(P.events, ev.map(function (text, i) {
+      return el('li', null, [el('span', { text: text }),
+        el('button', { type: 'button', class: 'cal-del', 'aria-label': 'حذف یادداشت: ' + text, text: '×', onclick: function () { removeEvent(k, i); } })]);
+    }));
+    if (noteDraft && doc.activeElement !== P.input) P.input.value = noteDraft;
+    if (keepTyping && doc.activeElement !== P.input) { try { P.input.focus({ preventScroll: true }); } catch (_) { P.input.focus(); } }
   }
 
   function addEvent(k) {
@@ -263,6 +273,7 @@
     (state.events[k] = state.events[k] || []).push(text.slice(0, 140));
     var saved = store('events', state.events);
     noteDraft = '';
+    if (P) P.input.value = '';
     if (!saved) { (state.events[k]).pop(); if (!state.events[k].length) delete state.events[k]; }
     renderWheel(); fillDetail();
     return saved;
@@ -451,7 +462,6 @@
 
   // ── mount ─────────────────────────────────────────────────────────────────
   function mount(root) {
-    window.__mounts = (window.__mounts || 0) + 1;
     root.classList.add('cal-tab');
     state.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var saved = store('view') || {}, now = J.today();
