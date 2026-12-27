@@ -82,7 +82,11 @@
       title: names.join(' · ') || null }, [el('span', { class: 'n', text: fa(date.jd) })]);
     if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
     if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
-    b.addEventListener('click', function (e) { if (window.__traceClick) console.log('CELLCLICK ' + date.jd + ' trusted=' + e.isTrusted); if (isToday) celebrate(); select(date, true); });
+    b.addEventListener('click', function (e) {
+      if (window.__traceClick) console.log('CELLCLICK ' + date.jd + ' trusted=' + e.isTrusted);
+      if (isToday) celebrate();
+      try { select(date, true); } catch (err) { if (window.__traceClick) console.log('SELECTERR ' + err.message + ' @ ' + (err.stack || '').split('\n')[1]); }
+    });
     return b;
   }
 
