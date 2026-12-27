@@ -182,7 +182,7 @@
       old.removeEventListener('transitionend', onEnd);
       swap();
     });
-    setTimeout(swap, 230);   // a slow frame still finishes the turn
+    setTimeout(swap, 170);   // a slow frame still finishes the turn
   }
 
   function markHeader() {
