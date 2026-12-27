@@ -191,7 +191,8 @@
     if (pendingFocus) {
       pendingFocus = false;
       var c = PLATES.main && PLATES.main.querySelector('.cal-cell.selected');
-      if (c) { try { c.focus({ preventScroll: true }); } catch (_) { c.focus(); } }
+      // After the click, the browser first clears the focus of the cell it removed; ours comes a tick later.
+      if (c) setTimeout(function () { try { c.focus({ preventScroll: true }); } catch (_) { c.focus(); } }, 0);
     }
   }
 
