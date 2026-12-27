@@ -11,7 +11,7 @@ const ADD_OFF = page => page.addInitScript(() => {
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
-    page.on('pageerror', e => errors.push(e.message));
+    page.on('pageerror', e => { errors.push(e.message); page.evaluate((m) => { window.__pageErrors = (window.__pageErrors || []).concat([m]); }, e.message).catch(() => {}); });
     // Third-party requests are blocked on purpose (fonts, analytics); only page-side errors count.
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); else if (/CLICK/.test(m.text())) console.log(m.text()); });
     await ADD_OFF(page);
@@ -98,7 +98,11 @@ const ADD_OFF = page => page.addInitScript(() => {
     // 2) a real mouse click at the cell's centre
     const c12 = await page.locator('#p-calendar .cal-cell[data-day="12"]').boundingBox();
     await page.mouse.click(c12.x + c12.width / 2, c12.y + c12.height / 2);
-    console.log('DEBUG after click', JSON.stringify(await page.evaluate(() => ({ big: document.querySelector('#p-calendar .cal-big').textContent, sel: (document.querySelector('#p-calendar .cal-cell.selected') || {}).outerHTML ? 'yes' : 'no' }))));
+    console.log('DEBUG after click', JSON.stringify(await page.evaluate(() => ({
+      big: document.querySelector('#p-calendar .cal-big').textContent,
+      cellClicks: window.__cellClicks, selCalls: window.__selCalls, celebrateErr: window.__celebrateErr || null,
+      errors: (window.__pageErrors || []).slice(0, 3)
+    }))));
     await page.waitForFunction(() => {
       const big = document.querySelector('#p-calendar .cal-big');
       const conv = document.querySelector('#p-calendar .cal-convert');

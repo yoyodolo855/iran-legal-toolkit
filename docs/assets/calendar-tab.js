@@ -83,9 +83,9 @@
     if (ev.length) b.append(el('i', { class: 'dot', 'aria-hidden': 'true' }));
     if (names.length) b.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
     b.addEventListener('click', function (e) {
-      if (window.__traceClick) console.log('CELLCLICK ' + date.jd + ' trusted=' + e.isTrusted);
-      if (isToday) celebrate();
-      try { select(date, true); } catch (err) { if (window.__traceClick) console.log('SELECTERR ' + err.message + ' @ ' + (err.stack || '').split('\n')[1]); }
+      window.__cellClicks = (window.__cellClicks || []).concat([date.jd + (isToday ? '(today)' : '')]);
+      if (isToday) { try { celebrate(); } catch (err) { window.__celebrateErr = err.message; } }
+      select(date, true);
     });
     return b;
   }
@@ -198,7 +198,7 @@
 
   var pendingFocus = false;
   function select(date, focus) {
-    if (window.__traceClick) console.log('SEL-IN ' + date.jd + ' jak=' + (state.jy + '/' + state.jm) + ' prev=' + (state.selected && state.selected.jd));
+    window.__selCalls = (window.__selCalls || []).concat([date.jd]);
     state.selected = date;
     pendingFocus = !!focus;
     if (date.jy !== state.jy || date.jm !== state.jm) {
