@@ -120,6 +120,26 @@
     return b;
   }
 
+  // The yearly holiday data arrives after the first drawing. It only changes the marks and colours of the
+  // days already on screen, so those are updated in place: the cells keep their identity and their focus.
+  function applyHolidays() {
+    if (!PLATES.main) return;
+    var jy = state.jy, jm = state.jm;
+    Array.prototype.forEach.call(PLATES.main.querySelectorAll('.cal-cell[data-day]'), function (cell) {
+      var d = { jy: jy, jm: jm, jd: +cell.getAttribute('data-day') };
+      var occ = J.holidays(d), off = J.isDayOff(d);
+      cell.classList.toggle('off', off);
+      cell.classList.toggle('occasion', !off && occ.length > 0);
+      var mark = cell.querySelector('.mark');
+      if (occ.length && !mark) cell.append(el('i', { class: 'mark', 'aria-hidden': 'true' }));
+      if (!occ.length && mark) mark.remove();
+      var names = occ.map(function (o) { return o.title; });
+      cell.setAttribute('aria-label', J.formatDate(d) + ': ' + J.WEEK[J.weekday(J.jalaliToJdn(jy, jm, d.jd))] +
+        (names.length ? '، ' + names.join('، ') : '') + ((state.events[keyOf(d)] || []).length ? '، ' + fa(state.events[keyOf(d)].length) + ' یادداشت' : ''));
+      cell.title = names.join(' · ');
+    });
+  }
+
   // ── the wheel ─────────────────────────────────────────────────────────────
   function renderWheel() {
     PLATES.main = plate({ jy: state.jy, jm: state.jm });
@@ -551,13 +571,8 @@
     },
     refresh: function () {
       if (!wheel) return;
-      // The holidays arrive after the first drawing; the redraw must not take the keyboard focus (or the
-      // note being typed) away from the reader.
-      var focused = doc.activeElement, day = focused && focused.closest && focused.closest('.cal-cell[data-day]');
-      var typing = focused && focused.id === 'cal-note';
-      renderWheel(); renderYear(); markHeader();
-      if (day) { var again = wheel.querySelector('.cal-cell[data-day="' + day.getAttribute('data-day') + '"]'); if (again) again.focus(); }
-      if (!typing) fillDetail();
+      applyHolidays();     // in place: no cell is replaced, so the keyboard and the note field stay put
+      renderYear(); markHeader(); fillDetail();
     }
   };
 })();
