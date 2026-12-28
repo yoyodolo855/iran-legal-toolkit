@@ -78,7 +78,7 @@ const assert = require('node:assert/strict');
     await page.route('**/gateway/chat/completions', route => {
       calls.push(route.request().postDataJSON());
       const content = calls.length === 1 ? '' : calls.length === 2 ? 'در داوری داخلی مادهٔ ۴۸۹ را بررسی کنید. [۲] [۹۹]'
-        : calls.length === 3 ? 'پاسخ مستقل مقایسه' : 'ابطال Anfشای Askهیته در一般 1234';
+        : 'ابطال Anfشای Askهیته در一般 1234';   // what a broken model returns: unreadable Persian
       const delta = content ? { content } : { role: 'assistant', reasoning: 'طولانی' };
       const data = JSON.stringify({ choices: [{ delta, finish_reason: content ? 'stop' : 'length' }] });
       return route.fulfill({ contentType: 'text/event-stream', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'data: ' + data + '\n\ndata: [DONE]\n' });
