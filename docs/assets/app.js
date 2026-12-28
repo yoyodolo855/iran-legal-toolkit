@@ -430,24 +430,26 @@
       replaceDocument(frag); fileName = 'پاسخ'; autosave(); selectTab(2, true);
     })]));
   }
+  // Sources sit under the answer as one folded block: the reader first reads the reply, then checks it.
   function trace(bot, src, answer) {
-    var panel = el('div', { class: 'trace' }), refs = new Set(), missing = new Set();
+    var panel = el('details', { class: 'trace' }), refs = new Set(), missing = new Set();
     FAd.toEnDigits(answer).replace(/\[\s*(\d+)\s*\]/g, function (_, n) {
       (Number(n) && src[Number(n) - 1] ? refs : missing).add(Number(n)); return _;
     });
     var fa = function (n) { return n.toLocaleString('fa-IR'); };
-    panel.append(el('strong', { text: src.length ? 'پلاگین: ' + fa(src.length) + ' منبع · ' + fa(refs.size) + ' ارجاع شماره‌دار مطابق فهرست' : 'پلاگین: منبع مرتبط پیدا نشد' }));
-    if (missing.size) panel.append(el('p', { text: 'هشدار: شمارهٔ ارجاع خارج از فهرست: ' + Array.from(missing).map(fa).join('، ') }));
+    var head = src.length ? 'منابع (' + fa(src.length) + ')' + (refs.size ? ' · ' + fa(refs.size) + ' ارجاع' : '') : 'منبعی پیدا نشد';
+    panel.append(el('summary', { text: head }));
+    if (missing.size) panel.append(el('p', { class: 'warn', text: 'شمارهٔ ارجاع خارج از فهرست: ' + Array.from(missing).map(fa).join('، ') }));
     src.forEach(function (s, i) {
       var label = '[' + fa(i + 1) + '] ' + s.title;
-      panel.append(el('details', null, [el('summary', { text: label + (refs.has(i + 1) ? ' · ارجاع در پاسخ' : '') }),
-        el('p', { text: s.text }), el('a', { href: s.url, target: '_blank', rel: 'noopener', text: 'باز کردن منبع' })]));
+      panel.append(el('div', { class: 'src' }, [el('summary', { text: label + (refs.has(i + 1) ? ' · ارجاع شده' : '') }),
+        el('p', { text: s.text }), el('a', { href: s.url, target: '_blank', rel: 'noopener', text: 'متن کامل' })]));
     });
-    if (src.length) panel.append(el('small', { text: 'برای دیدن متن ارسالی، عنوان را باز کنید. تطابق شماره به معنی صحت تفسیر نیست.' }));
     window.citationReport(answer, src).forEach(function (warning) {
       panel.append(el('p', { class: 'warn', text: warning }));
     });
-    bot.prepend(panel);
+    if (src.length) panel.append(el('p', { class: 'meta', text: 'تطابق شماره به معنی صحت تفسیر نیست.' }));
+    bot.append(panel);
   }
   function compare(bot, q, selected, resolved, worker, src) {
     var button = action('مقایسه بدون پلاگین · یک درخواست دیگر', async function () {
@@ -546,7 +548,7 @@
   function showPlugin() {
     var b = $('#plugin-badge');
     if (b && manifest) {
-      b.textContent = 'پلاگین ' + manifest.version + ' · ' + manifest.laws.length.toLocaleString('fa-IR') + ' قانون';
+      b.textContent = 'پلاگین ' + FAd.toFaDigits(String(manifest.version).replace(/\./g, '٫')) + ' · ' + manifest.laws.length.toLocaleString('fa-IR') + ' قانون';
       b.hidden = false;
     }
   }
@@ -1276,7 +1278,7 @@
 
   /* ---------------- boot ---------------- */
   getJson('manifest.json').then(function (m) {
-    $('#ver').textContent = 'نسخهٔ ' + FAd.toFaDigits(m.version || '') + ' · ' + FAd.toFaDigits((m.laws || []).length) + ' قانون';
+    $('#ver').textContent = 'نسخهٔ ' + FAd.toFaDigits(String(m.version || '').replace(/\./g, '٫')) + ' · ' + FAd.toFaDigits((m.laws || []).length) + ' قانون';
   }).catch(function () { /* offline: footer stays short */ });
   selectTab(fromHash(), false, false);
 })();

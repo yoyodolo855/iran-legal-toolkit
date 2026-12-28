@@ -91,8 +91,9 @@ const assert = require('node:assert/strict');
     assert.notEqual(calls[1].model, calls[0].model, 'the empty answer hands over to the next model');
     assert.equal(calls[0].max_tokens, 3000);
     const trace = page.locator('#log .trace').first();
+    await trace.locator('> summary').click();          // open the sources block
     assert.match(await trace.innerText(), /خارج از فهرست/);
-    await trace.locator('summary').nth(1).click();
+    await trace.locator('.src summary').nth(1).click();
     assert.match(await trace.innerText(), /قابلیت اجرایی/);
     await page.getByRole('button', { name: /مقایسه بدون/ }).click();
     await page.getByText('پاسخ مستقل مقایسه', { exact: true }).waitFor();
