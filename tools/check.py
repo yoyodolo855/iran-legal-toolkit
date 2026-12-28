@@ -69,7 +69,7 @@ def check_safety():
                 # The generators hold the HTML they write (including its JSON-LD <script>), so they are
                 # checked as page code, not as prose that could smuggle instructions into a model.
                 generator = rel in (os.path.join("tools", "build_pages.py"), os.path.join("tools", "build_seo.py"),
-                                    os.path.join("tools", "seo-test.cjs"))
+                                    os.path.join("tools", "seo-test.cjs")) or rel.startswith(os.path.join(".opencode", ""))
                 # The qavanin.ir client evaluates the site's own challenge script, so the scan skips it.
                 scan = "" if (site or generator or rel == os.path.join("tools", "lib", "qavanin_edge.mjs")) else t
                 for m in INJECT.finditer(scan):

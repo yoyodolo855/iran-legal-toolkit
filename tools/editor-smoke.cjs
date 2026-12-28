@@ -73,10 +73,14 @@ const assert = require('node:assert/strict');
     await book.getByText(/بستن و پنهان/).click();
     // Exercise the real plugin data and UI without submitting chat content to a provider.
     const calls = [];
+    // The first request answers with an empty message, the way a reasoning model that spent its whole budget
+    // on thinking does; the page must move to the next model instead of showing nothing.
     await page.route('**/gateway/chat/completions', route => {
       calls.push(route.request().postDataJSON());
-      const content = calls.length === 2 ? 'در داوری داخلی مادهٔ ۴۸۹ را بررسی کنید. [۲] [۹۹]' : calls.length === 3 ? 'پاسخ مستقل مقایسه' : 'ابطال Anfشای Askهیته در一般 1234';
-      const data = JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] });
+      const content = calls.length === 1 ? '' : calls.length === 2 ? 'در داوری داخلی مادهٔ ۴۸۹ را بررسی کنید. [۲] [۹۹]'
+        : calls.length === 3 ? 'پاسخ مستقل مقایسه' : 'ابطال Anfشای Askهیته در一般 1234';
+      const delta = content ? { content } : { role: 'assistant', reasoning: 'طولانی' };
+      const data = JSON.stringify({ choices: [{ delta, finish_reason: content ? 'stop' : 'length' }] });
       return route.fulfill({ contentType: 'text/event-stream', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'data: ' + data + '\n\ndata: [DONE]\n' });
     });
     await page.click('#t-chat');
@@ -84,6 +88,8 @@ const assert = require('node:assert/strict');
     await page.click('#send');
     await page.waitForFunction(() => document.querySelector('#log').innerText.includes('در داوری داخلی'));
     assert.equal(calls.length, 2);
+    assert.notEqual(calls[1].model, calls[0].model, 'the empty answer hands over to the next model');
+    assert.equal(calls[0].max_tokens, 3000);
     const trace = page.locator('#log .trace').first();
     assert.match(await trace.innerText(), /خارج از فهرست/);
     await trace.locator('summary').nth(1).click();
@@ -95,13 +101,15 @@ const assert = require('node:assert/strict');
     await page.fill('#q', 'مهلت ابطال رأی داوری چیست؟');
     await page.click('#send');
     await page.waitForFunction(() => document.querySelector('#log').innerText.includes('متن زیر از منابع'));
-    assert.equal(calls.length, 5);
+    // Every model of the chain was tried (three), then the retrieved texts are shown instead.
+    assert.equal(calls.length, 6);
+    assert.equal(new Set([calls[3].model, calls[4].model, calls[5].model]).size, 3, 'three different models tried');
     assert(!JSON.stringify(calls).includes('پاسخ مستقل مقایسه'));
     await page.selectOption('#chat-mode', 'law');
     await page.fill('#q', 'ماده ۱۰ قانون مدنی');
     await page.click('#send');
     await page.waitForFunction(() => document.querySelector('#log').innerText.includes('قراردادهای خصوصی'));
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 6);   // the direct lookup answers locally: no model call
     await page.getByRole('button', { name: 'انتقال به ویرایشگر' }).last().click();
     await paper.waitFor();
     assert.match(await paper.innerText(), /قراردادهای خصوصی/);

@@ -277,7 +277,7 @@
     //    Only the paragraphs that match the question are sent, so the right part fits.
     var addGuide = function (p) {
       if (!guides[p] || hits.some(function (h) { return h.path === p; })) return;
-      hits.push({ path: p, title: 'راهنما: ' + p.replace(/\.md$/, ''), text: passage(guides[p], tokens, 4500), url: REPO + '/blob/main/plugins/iran-legal-toolkit/skills/' + p });
+      hits.push({ path: p, title: 'راهنما: ' + p.replace(/\.md$/, ''), text: passage(guides[p], tokens, 3000), url: REPO + '/blob/main/plugins/iran-legal-toolkit/skills/' + p });
     };
     if (/مهلت|ظرف چند|چند روز|چه مدت|تا کی|مرور زمان/.test(nq)) addGuide('iran-legal-core/references/deadlines.md');
     if (/هزینه.?(?:ی )?دادرسی|تعرفه|کارمزد/.test(nq)) ['iran-legal-core/references/court-fees-1405.md', 'iran-legal-core/references/fees-1405.md'].forEach(addGuide);
@@ -321,11 +321,11 @@
       if (!picked.length && !nums.length) {
         picked = window.LegalSearch.rank(arts, tokens);
       }
-      picked.slice(0, 3).forEach(function (a) { hits.push({ title: law.title + ' — ' + a[0], text: String(a[1]).slice(0, 3500), url: DATA + 'laws/' + law.key + '.json' }); });
+      picked.slice(0, 3).forEach(function (a) { hits.push({ title: law.title + ' — ' + a[0], text: String(a[1]).slice(0, 2200), url: DATA + 'laws/' + law.key + '.json' }); });
     }
     // 3. rulings and collections (Awqaf laws, farmland use, unification rulings, advisory opinions, ...)
     (await searchRulings(nq, tokens, nums, laws.length)).forEach(function (h) { hits.push(h); });
-    return hits.slice(0, 8);
+    return hits.slice(0, 6);
   }
   // Words that point a question at a collection. Matched on the normalised question.
   var RULEWORDS = [
@@ -359,11 +359,11 @@
       var bank = await window.LocalBank.load(function (i, n) { p.textContent = 'نمایه‌سازی محلی کل بانک: ' + i.toLocaleString('fa-IR') + ' از ' + n.toLocaleString('fa-IR'); });
       var seen = {}, out = src.slice();
       src.forEach(function (s) { seen[norm(s.title)] = 1; });
-      bank.query(q, 6).forEach(function (h) {
+      bank.query(q, 4).forEach(function (h) {
         var title = h.title + ' — ' + h.label;
-        if (seen[norm(title)] || out.length >= 10) return;
+        if (seen[norm(title)] || out.length >= 8) return;
         seen[norm(title)] = 1;
-        out.push({ title: 'جست‌وجوی کل بانک: ' + title, text: String(h.body).slice(0, 2500), url: DATA + h.path });
+        out.push({ title: 'جست‌وجوی کل بانک: ' + title, text: String(h.body).slice(0, 1600), url: DATA + h.path });
       });
       return out;
     } catch (x) { return src; }
@@ -469,14 +469,24 @@
       } catch (_) { box.textContent = 'دریافت پاسخ مقایسه ممکن نشد.'; }
       finally { setBusy(false); box.scrollIntoView({ block: 'start' }); }
     });
-    bot.insertBefore(button, bot.querySelector(':scope > strong'));
+    bot.append(button);
   }
   /* Providers. Default: Kilo gateway, keyless free models (no sign-in, rate-limited per IP).
      Optional: Puter (user-pays, needs sign-in). Its script loads only when the user picks it,
      and chat is never called before sign-in, so pressing Enter can never open a login page. */
   var KILO = 'https://api.kilo.ai/api/gateway/', KILO_AUTO = 'kilo-auto/free';
   var PUTER_PICK = 'puter:pick', puterModels = null;
-  var kiloList = [{ id: KILO_AUTO, name: 'انتخاب خودکار (پیشنهادی)' }];
+  // Free, keyless models measured on 2026-12-28 with a Persian legal question (latency, citation, refusal):
+  // kilo-auto answers in ~2s and cites [1]; super-vl and nano are the reliable fallbacks. Reasoning models
+  // spend max_tokens on their thinking, so the budget is generous and an empty answer moves to the next one.
+  var CHAIN = [
+    { id: KILO_AUTO, name: 'انتخاب خودکار' },
+    { id: 'nvidia/nemotron-3.5-super-vl:free', name: 'Nemotron 3.5 Super' },
+    { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', name: 'Nemotron Nano' },
+    { id: 'prime-intellect/intellect-4:free', name: 'INTELLECT-4' }
+  ];
+  var MAX_TOKENS = 3000, CHAIN_TRIES = 3;
+  var kiloList = CHAIN.slice();
   function modelId(m) { return typeof m === 'string' ? m : (m.id || m.name || m.model || m.slug); }
   function opt(v, t) { return el('option', { value: v, text: t }); }
   function loadScript(src) {
@@ -501,17 +511,18 @@
     ui.model.disabled = ui.send.disabled = busy;
   }
   async function loadModels() {
-    ui.status.textContent = 'در حال دریافت فهرست مدل‌های رایگان…';
+    ui.status.textContent = 'در حال دریافت مدل‌ها…';
     renderModels();   // usable at once, even if the list request fails
     try {
       var r = await fetch(KILO + 'models'), d = r.ok ? await r.json() : {}, list = d.data || [];
-      var free = list.filter(function (m) {
-        var out = (m.architecture && m.architecture.output_modalities) || ['text'];
-        return m.isFree === true && m.id !== KILO_AUTO && out.length === 1 && out[0] === 'text';
-      }).map(function (m) { return { id: m.id, name: String(m.name || m.id).replace(/\s*\(free\)\s*$/i, '') }; });
-      if (free.length) { kiloList = [kiloList[0]].concat(free.slice(0, 40)); renderModels(); }
+      // Only the curated chain is offered: a list of forty free models is noise, and half of them answer
+      // with an empty message or a provider error. Names come from the gateway when it knows them.
+      var known = {};
+      list.forEach(function (m) { known[m.id] = String(m.name || m.id).replace(/\s*\(free\)\s*$/i, ''); });
+      kiloList = CHAIN.map(function (m) { return { id: m.id, name: known[m.id] || m.name }; });
+      renderModels();
     } catch (e) { /* keep the auto model */ }
-    if (!busy) ui.status.textContent = 'آماده است. بدون ثبت‌نام بپرسید؛ پلاگین حقوقی پیش از هر پاسخ به مدل داده می‌شود.';
+    if (!busy) ui.status.textContent = 'آماده است.';
   }
   async function puterReady(interactive) {
     if (!window.puter) { ui.status.textContent = 'در حال بارگیری Puter…'; await loadScript('https://js.puter.com/v2/'); }
@@ -535,7 +546,7 @@
   function showPlugin() {
     var b = $('#plugin-badge');
     if (b && manifest) {
-      b.textContent = 'پلاگین بارگذاری شد · نسخهٔ ' + manifest.version + ' · ۹ مهارت · ' + manifest.laws.length.toLocaleString('fa-IR') + ' قانون';
+      b.textContent = 'پلاگین ' + manifest.version + ' · ' + manifest.laws.length.toLocaleString('fa-IR') + ' قانون';
       b.hidden = false;
     }
   }
@@ -553,7 +564,7 @@
     var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 120000);
     try {
       var r = await fetch(KILO + 'chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: model, stream: true, messages: messages, max_tokens: 4000, temperature: 0.2 }) });
+        body: JSON.stringify({ model: model, stream: true, messages: messages, max_tokens: MAX_TOKENS, temperature: 0.2 }) });
       if (!r.ok) { var e = new Error(errText(r.status, await r.text(), r.headers.get('Retry-After'))); e.status = r.status; throw e; }
       var used = r.headers.get('x-kilo-resolved-model') || model, reader = r.body.getReader(), dec = new TextDecoder(), buf = '', answer = '';
       var line = function (l) {
@@ -648,7 +659,7 @@
   function setBusy(value) {
     $('#lab-check').disabled = value;
     busy = value; $('#chat-mode').disabled = value;
-    ui.model.disabled = ui.send.disabled = $('#models-reload').disabled = $('#chat-clear').disabled = value;
+    ui.model.disabled = ui.send.disabled = $('#chat-clear').disabled = value;
   }
   async function send(e) {
     e.preventDefault();
@@ -691,49 +702,57 @@
       var timing = 'بازیابی: ' + Math.round(performance.now() - start).toLocaleString('fa-IR') + ' میلی‌ثانیه · ' + (ranked ? 'بازچینی معنایی' : 'ترتیب محلی') + (retrieve.routed && retrieve.routed.length ? ' · مسیریابی نقشهٔ قوانین: ' + retrieve.routed.length.toLocaleString('fa-IR') + ' قانون' : '');
       var instruction = $('#chat-mode').selectedOptions[0].dataset.task || '';
       p.textContent = 'در حال تهیه و بررسی پاسخ فارسی';
-      var messages = [{ role: 'system', content: pluginPrompt(src) + instruction }].concat(convo.slice(-6), [{ role: 'user', content: q }]);
-      var res, answer = '', metric = '';
-      for (var attempt = 0; attempt < (isPuter || isWorker ? 1 : 2); attempt++) {
-        var selected = model;
-        if (!isWorker && !isPuter && model === KILO_AUTO) {
-          selected = window.Lab.best(kiloList.map(function (m) { return m.id; }), KILO_AUTO);
+      var base = [{ role: 'system', content: pluginPrompt(src) + instruction }];
+      var messages = base.concat(convo.slice(-6), [{ role: 'user', content: q }]);
+      var res = null, answer = '', metric = '', tries = [], used = '', began = 0;
+      // One pick, then the curated chain: a model that answers with nothing usable (empty content, reasoning
+      // that ate the budget, a provider error) hands over to the next one instead of ending the turn.
+      var order = [];
+      if (isPuter || isWorker) order = [model];
+      else {
+        if (model !== KILO_AUTO) order.push(model);
+        CHAIN.forEach(function (m) { if (order.length < CHAIN_TRIES && order.indexOf(m.id) < 0) order.push(m.id); });
+        if (model === KILO_AUTO) {
+          var best = window.Lab.best(order, KILO_AUTO);
+          order.sort(function (a, b) { return (a === best ? -1 : 0) - (b === best ? -1 : 0); });
         }
-        if (attempt) {
-          p.textContent = 'پاسخ اول قابل استفاده نبود؛ در حال تلاش دوباره';
-          var alternate = kiloList.find(function (m) { return /nemotron-3-ultra/.test(m.id) && m.id !== model; });
-          selected = model === KILO_AUTO && alternate ? alternate.id : KILO_AUTO;
-          messages = [messages[0], messages[messages.length - 1]];
-        }
+      }
+      for (var attempt = 0; attempt < order.length; attempt++) {
+        var selected = order[attempt];
+        if (attempt) p.textContent = 'مدل قبلی پاسخ نداد؛ تلاش با مدل بعدی';
         try {
-          var sent = performance.now();
-          res = await (isWorker ? window.Lab.chat : isPuter ? puterChat : kiloChat)(selected, messages);
+          began = performance.now();
+          res = await (isWorker ? window.Lab.chat : isPuter ? puterChat : kiloChat)(selected, attempt ? base.concat([{ role: 'user', content: q }]) : messages);
+          answer = readableReply(res.text, q);
+          metric = window.Lab.record(isWorker ? selected : res.model, !!answer, performance.now() - began);
         } catch (x) {
-          window.Lab.record(selected, false, performance.now() - sent);
-          if (!isPuter && !isWorker && !attempt && x.status >= 500) continue;
-          throw x;
+          window.Lab.record(selected, false, performance.now() - began);
+          if (isPuter || isWorker) throw x;      // their own provider: report its error as it is
+          tries.push(selected.replace(/:free$/, ''));
+          continue;                              // the next model in the chain gets the same question
         }
-        answer = readableReply(res.text, q);
-        metric = window.Lab.record(isWorker ? selected : res.model, !!answer, performance.now() - sent);
-        if (answer) break;
+        if (answer) { used = res.model; break; }
+        tries.push(selected.replace(/:free$/, ''));
       }
       bot.classList.remove('typing');
       if (!answer) {
         trace(bot, src, ''); p.textContent = sourceFallback(src);
-        ui.status.textContent = 'پاسخ نامعتبر وارد سابقهٔ مدل نشد. می‌توانید دوباره بپرسید.';
+        ui.status.textContent = tries.length ? 'هیچ یک از مدل‌های رایگان پاسخ خوانا ندادند؛ متن منابع را ببینید.' : 'پاسخ خوانا نبود؛ متن منابع را ببینید.';
         if (!ui.q.value) ui.q.value = q;
         ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
         return;
       }
       p.textContent = res.text = answer;
       trace(bot, src, answer);
-      bot.firstChild.append(el('p', { text: timing + ' · ' + metric + ' · نسخهٔ بانک: ' + manifest.version + ' · درخواست: ' + model + ' · تلاش: ' + (attempt+1).toLocaleString('fa-IR') + ' · پاسخ: ' + Math.round(performance.now()-sent).toLocaleString('fa-IR') + ' میلی‌ثانیه' }));
-      bot.insertBefore(el('strong', { text: 'پاسخ با پلاگین' }), p);
+      var note = timing + ' · ' + metric + ' · پاسخ: ' + Math.round(performance.now() - began).toLocaleString('fa-IR') + ' میلی‌ثانیه' +
+        (tries.length ? ' · مدل‌های بی‌پاسخ: ' + tries.join('، ') : '');
+      bot.firstChild.append(el('p', { class: 'meta', text: note }));
       if (!isPuter && !convo.length && !instruction) compare(bot, q, selected, res.model, isWorker, src);
       answerTools(bot, answer);
       ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
       if (res.text) convo.push({ role: 'user', content: q }, { role: 'assistant', content: res.text });
-      bot.append(el('small', { class: 'by', text: 'مدل: ' + res.model }));
-      ui.status.textContent = src.length ? 'پاسخ آماده شد. پیش از استفاده، متن منابع را خودتان ببینید.' : 'منبعی پیدا نشد؛ به پاسخ بدون منبع اعتماد نکنید.';
+      ui.status.textContent = src.length ? 'پاسخ آماده شد؛ منابع را خودتان ببینید.' : 'منبعی پیدا نشد؛ به پاسخ بدون منبع اعتماد نکنید.';
+      bot.append(el('small', { class: 'by', text: 'مدل: ' + used }));
     } catch (err) {
       bot.className = 'msg bot err';
       p.textContent = err.status === 429 ? errText(429) : 'پاسخ کامل دریافت نشد. اتصال را بررسی کنید یا مدل دیگری را امتحان کنید.';
@@ -761,7 +780,6 @@
       else ui.status.replaceChildren('مدل‌های Puter اضافه شد. پیش از ارسال وارد شوید: ', puterButton());
     }).catch(function (e) { puterModels = null; renderModels(); ui.status.textContent = 'Puter در دسترس نیست: ' + e.message; });
   });
-  $('#models-reload').addEventListener('click', function () { loadModels().catch(function (e) { ui.status.textContent = e.message; }); });
   $('#chat-clear').addEventListener('click', function () {
     convo = []; ui.log.replaceChildren();
     addMsg('bot', 'گفت‌وگوی تازه. چیزی از گفت‌وگوی قبلی نگه داشته نشد.');
