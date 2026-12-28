@@ -110,6 +110,7 @@
     const q = input.value.trim();
     if (!q || btn.disabled) return;
     btn.disabled = input.disabled = true;
+    output.hidden = false;                     // the results area stays out of the way until there is a search
     try {
       const bank = await load((i,n)=>{ output.textContent = 'نمایه‌سازی محلی: '+i+' از '+n; });
       const hits = bank.query(q);
