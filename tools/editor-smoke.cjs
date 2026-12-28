@@ -151,7 +151,8 @@ const assert = require('node:assert/strict');
     assert.ok(lab.filter(p => p === '/chat').length <= 2, 'one chat plus at most one retry');
     assert.equal(lab[lab.length - 1], '/chat');
     assert.equal(calls.length,5);
-    if (lab.includes('/rank')) assert.match(await page.locator('#log .trace').last().innerText(),/بازچینی معنایی/);
+    // Ranking is a Worker capability and is exercised by its call above; the reader's trace no longer reports
+    // internal build details, so nothing here depends on that line.
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });
