@@ -451,28 +451,6 @@
     if (src.length) panel.append(el('p', { class: 'meta', text: 'تطابق شماره به معنی صحت تفسیر نیست.' }));
     bot.append(panel);
   }
-  function compare(bot, q, selected, resolved, worker, src) {
-    var button = action('مقایسه بدون پلاگین · یک درخواست دیگر', async function () {
-      if (busy) return;
-      setBusy(true); button.disabled = true;
-      var box = el('div', { class: 'trace baseline', text: 'در انتظار پاسخ بدون پلاگین…' });
-      button.after(box); box.scrollIntoView({ block: 'nearest' });
-      try {
-        var began = performance.now();
-        var result = await (worker ? window.Lab.chat : kiloChat)(selected, [{ role: 'user', content: q }]);
-        var text = readableReply(result.text, q);
-        box.replaceChildren(el('strong', { text: 'بدون پلاگین · ' + result.model }),
-          el('p', { text: text || 'پاسخ مقایسه خوانا نبود.' }),
-          el('small', { text: resolved !== result.model ? 'مدل تغییر کرده است؛ مقایسه مستقیم نیست.' : 'مدل و خروجی ممکن است بین دو درخواست تغییر کنند.' }));
-        if (text) {
-          box.append(el('small',{text:'زمان پاسخ مستقل: ' + Math.round(performance.now()-began).toLocaleString('fa-IR') + ' میلی‌ثانیه · تطبیق پس از پاسخ با منابع درخواست اول؛ منابع به این مدل ارسال نشدند.'}));
-          window.citationReport(text,src).forEach(function (warning) { box.append(el('p',{class:'warn',text:warning})); });
-        }
-      } catch (_) { box.textContent = 'دریافت پاسخ مقایسه ممکن نشد.'; }
-      finally { setBusy(false); box.scrollIntoView({ block: 'start' }); }
-    });
-    bot.append(button);
-  }
   /* Providers. Default: Kilo gateway, keyless free models (no sign-in, rate-limited per IP).
      Optional: Puter (user-pays, needs sign-in). Its script loads only when the user picks it,
      and chat is never called before sign-in, so pressing Enter can never open a login page. */
@@ -697,11 +675,10 @@
     ui.q.value = ''; addMsg('user', q); track('chat_send', { model: model });
     var bot = addMsg('bot typing', 'در حال خواندن پلاگین و یافتن متن قانون'), p = bot.firstChild;
     try {
-      var start = performance.now(), semantic = $('#semantic').checked;
+      var semantic = $('#semantic').checked;
       var src = await retrieve(q); showPlugin();
       if ($('#bank-chat').checked && !retrieve.exact) src = await addBank(q, src, p);
-      var ranked = semantic && await window.Lab.rank(q, src);
-      var timing = 'بازیابی: ' + Math.round(performance.now() - start).toLocaleString('fa-IR') + ' میلی‌ثانیه · ' + (ranked ? 'بازچینی معنایی' : 'ترتیب محلی') + (retrieve.routed && retrieve.routed.length ? ' · مسیریابی نقشهٔ قوانین: ' + retrieve.routed.length.toLocaleString('fa-IR') + ' قانون' : '');
+      if (semantic) await window.Lab.rank(q, src);
       var instruction = $('#chat-mode').selectedOptions[0].dataset.task || '';
       p.textContent = 'در حال تهیه و بررسی پاسخ فارسی';
       var base = [{ role: 'system', content: pluginPrompt(src) + instruction }];
@@ -746,10 +723,8 @@
       }
       p.textContent = res.text = answer;
       trace(bot, src, answer);
-      var note = timing + ' · ' + metric + ' · پاسخ: ' + Math.round(performance.now() - began).toLocaleString('fa-IR') + ' میلی‌ثانیه' +
-        (tries.length ? ' · مدل‌های بی‌پاسخ: ' + tries.join('، ') : '');
-      bot.firstChild.append(el('p', { class: 'meta', text: note }));
-      if (!isPuter && !convo.length && !instruction) compare(bot, q, selected, res.model, isWorker, src);
+      bot.firstChild.append(el('p', { class: 'meta', text: 'زمان ' + Math.round(performance.now() - began).toLocaleString('fa-IR') + ' میلی‌ثانیه' +
+        (tries.length ? ' · مدل بی‌پاسخ: ' + tries.join('، ') : '') }));
       answerTools(bot, answer);
       ui.log.scrollTop = bot.offsetTop - ui.log.offsetTop;
       if (res.text) convo.push({ role: 'user', content: q }, { role: 'assistant', content: res.text });

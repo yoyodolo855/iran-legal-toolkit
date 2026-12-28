@@ -95,22 +95,20 @@ const assert = require('node:assert/strict');
     assert.match(await trace.innerText(), /خارج از فهرست/);
     await trace.locator('.src summary').nth(1).click();
     assert.match(await trace.innerText(), /قابلیت اجرایی/);
-    await page.getByRole('button', { name: /مقایسه بدون/ }).click();
-    await page.getByText('پاسخ مستقل مقایسه', { exact: true }).waitFor();
-    assert.deepEqual(calls[2].messages, [{ role: 'user', content: 'ابطال رای داوری چیست؟' }]);
     for (const n of ['۴۸۹', '۴۹۰', '۴۹۲']) assert(calls[0].messages[0].content.includes('مادهٔ ' + n));
+    assert(!/مقایسه/.test(await page.locator('#log').innerText()), 'no lab controls in the reader flow');
     await page.fill('#q', 'مهلت ابطال رأی داوری چیست؟');
     await page.click('#send');
     await page.waitForFunction(() => document.querySelector('#log').innerText.includes('متن زیر از منابع'));
     // Every model of the chain was tried (three), then the retrieved texts are shown instead.
-    assert.equal(calls.length, 6);
-    assert.equal(new Set([calls[3].model, calls[4].model, calls[5].model]).size, 3, 'three different models tried');
+    assert.equal(calls.length, 5);
+    assert.equal(new Set([calls[2].model, calls[3].model, calls[4].model]).size, 3, 'three different models tried');
     assert(!JSON.stringify(calls).includes('پاسخ مستقل مقایسه'));
     await page.selectOption('#chat-mode', 'law');
     await page.fill('#q', 'ماده ۱۰ قانون مدنی');
     await page.click('#send');
     await page.waitForFunction(() => document.querySelector('#log').innerText.includes('قراردادهای خصوصی'));
-    assert.equal(calls.length, 6);   // the direct lookup answers locally: no model call
+    assert.equal(calls.length, 5);   // the direct lookup answers locally: no model call
     await page.getByRole('button', { name: 'انتقال به ویرایشگر' }).last().click();
     await paper.waitFor();
     assert.match(await paper.innerText(), /قراردادهای خصوصی/);
